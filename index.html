@@ -222,8 +222,9 @@ const rateAt=k=>{const r=rates();let v=r[0].importo;for(const x of r)if(x.dal<=k
 const currentRate=()=>rateAt(iso(today()));
 const amount=k=>data.conti[k]?.importo??rateAt(k);
 const came=k=>!!data.presenze[k];
-const paid=k=>came(k)&&!!data.conti[k]?.pagato;
-const herName=()=>data.config.aiutante||'lei';
+// a day is paid only when Luisa has confirmed it from her app
+const paid=k=>came(k)&&!!data.conti[k]?.pagato&&!!data.conti[k]?.conferma;
+const herName=()=>(data.config.aiutante||'').trim().split(/\s+/)[0]||'lei';
 
 let weeksBack=10, filter='all', lastUndo=null, toastT=0;
 const today=()=>{const t=new Date();t.setHours(0,0,0,0);return t};
@@ -249,7 +250,7 @@ const monthName=ym=>{const d=parse(ym+'-01');return `${MESI[d.getMonth()]} ${d.g
 const waNumber=()=>{let n=String(data.config.telefono||'').replace(/\D/g,'');if(n.startsWith('00'))n=n.slice(2);if(n.length===10&&n.startsWith('3'))n='39'+n;return n};
 const waReminder=ms=>{const names=ms.map(m=>MESI[+m.slice(5)-1]);
   const mesi=names.length>1?names.slice(0,-1).join(', ')+' e '+names[names.length-1]:names[0];
-  const txt=`Ciao ${data.config.aiutante||'Luisa'}, quando puoi, apri l'app SABATI e conferma il pagamento di ${mesi}. Grazie`;
+  const txt=`Ciao ${herName()==='lei'?'Luisa':herName()}, quando puoi, apri l'app SABATI e conferma il pagamento di ${mesi}. Grazie`;
   return `https://wa.me/${waNumber()}?text=${encodeURIComponent(txt)}`};
 function monthState(ym){
   const ks=monthDays(ym);if(!ks.length)return '';
@@ -271,12 +272,12 @@ function render(){
   const nM=ks.filter(k=>k.startsWith(ym)).length;
   document.title=M?'SABATI':'I miei sabati';
   $('title').textContent=M?'SABATI':'I miei sabati';
-  $('due').previousElementSibling.textContent=(M?'Da pagare':'Da ricevere')+(pm.length?' · '+pm.map(m=>MESI[+m.slice(5)-1]).join(', '):'');
+  $('due').previousElementSibling.textContent=pm.length?pm.map(m=>MESI[+m.slice(5)-1].toUpperCase()).join(', '):(M?'Da pagare':'Da ricevere');
   $('due').textContent=eur(due);$('due').classList.toggle('zero',!due);
   $('dueNote').textContent=cur.length?`${cap(MESI[now.getMonth()])} finora: ${eur(monthSum(cur))} (mese in corso)`:'';
   $('dueNote').style.display=cur.length?'block':'none';
-  $('sMonth').textContent=nM;$('sMonthL').textContent=(nM===1?'giorno':'giorni')+' a '+MESI[now.getMonth()];
-  $('sYear').textContent=ks.filter(k=>k.startsWith(y)).length;$('sYearL').textContent='nel '+y;
+  $('sMonth').textContent=nM;$('sMonthL').textContent=(nM===1?'presenza':'presenze')+' a '+MESI[now.getMonth()];
+  $('sYear').textContent=ks.filter(k=>k.startsWith(y)).length;$('sYearL').textContent=(ks.filter(k=>k.startsWith(y)).length===1?'presenza':'presenze')+' nel '+y;
   $('sPaid').textContent=eur(tot);
   $('role').textContent=busy?'Salvataggio…':netErr?netErr:!loaded?'Collegamento…':M?'':'Quando ricevi i soldi del mese, confermalo qui con l’impronta.';
 
@@ -294,7 +295,8 @@ function render(){
     const gk=groups[g], d0=parse(gk[0]);
     const sum=gk.filter(came).reduce((s,k)=>s+amount(k),0);
     const any=ks.some(k=>k.startsWith(g));
-    return `<section class="month"><h2>${cap(MESI[d0.getMonth()])} ${d0.getFullYear()}<span>${sum?eur(sum):''}${any?` · ${monthState(g)}`:''}${any?`<button class="rc" data-rc="${g}">${M?'Ricevuta':'Dettagli'}</button>`:''}</span></h2>`+
+    const allPaid=any&&monthDays(g).every(paid);
+    return `<section class="month"><h2>${cap(MESI[d0.getMonth()])} ${d0.getFullYear()}<span>${sum?eur(sum):''}${any?` · ${monthState(g)}`:''}${allPaid?`<button class="rc" data-rc="${g}">Ricevuta</button>`:''}</span></h2>`+
       gk.map(k=>{
         const p=data.presenze[k], d=parse(k), fut=k>t, sat=d.getDay()===6, c=came(k), pd=paid(k);
         const by=c?(p.da==='lei'?(M?`segnato da ${esc(herName())}`:'segnato da te'):(M?'':'segnato dalla famiglia')):'';
@@ -315,7 +317,7 @@ function render(){
   let ban='';
   if(pm.length){const m=pm[0],un=monthDays(m).filter(k=>!paid(k));
     ban=!M?`<div class="ready"><p><b>Hai ricevuto ${eur(monthSum(un))} per ${monthName(m)}?</b> Confermalo con l’impronta.</p><button id="confBtn" data-m="${m}">Conferma</button></div>`
-          :`<div class="ready"><p><b>${cap(monthName(m))}: ${eur(monthSum(un))} da pagare.</b> Quando la pagate, ${esc(herName())} lo conferma con l’impronta dalla sua app.${pm.length>1?` Ci sono anche altri ${pm.length-1} mesi in attesa.`:''}</p><a class="wa" href="${waReminder(pm)}" target="_blank" rel="noopener">Ricordaglielo su WhatsApp</a></div>`}
+          :`<div class="ready"><p><b>${cap(monthName(m))}: ${eur(monthSum(un))} da pagare.</b> ${esc(herName())} lo conferma dalla sua app.${pm.length>1?` Ci sono anche altri ${pm.length-1} mesi in attesa.`:''}</p><a class="wa" href="${waReminder(pm)}" target="_blank" rel="noopener">Ricordaglielo su WhatsApp</a></div>`}
   else if(M&&lastConf)ban=`<div class="ready"><p><b>Ultima conferma:</b> ${eur(lastConf.importo)}, il ${when(lastConf.at)}.</p><button data-cf="${esc(lastConf.id)}">Vedi</button></div>`;
   $('ready').innerHTML=ban;
   if($('confBtn'))$('confBtn').onclick=()=>openConfirm($('confBtn').dataset.m);
@@ -494,26 +496,24 @@ function openMonth(ym){
   const d=parse(ym+'-01'), mese=`${MESI[d.getMonth()]} ${d.getFullYear()}`, M=manager();
   const ks=Object.keys(data.presenze).filter(k=>k.startsWith(ym)).sort();
   const tot=ks.reduce((s,k)=>s+amount(k),0), pk=ks.filter(paid), cs=confsFor(ym);
-  const unsigned=pk.filter(k=>!data.conti[k]?.conferma);
   open(`<h2>${cap(mese)}</h2>
     <div class="doc">
       <h3>Ricevuta di pagamento</h3>
       <p>${esc(data.config.aiutante||'La collaboratrice')} ha prestato aiuto${data.config.assistita?` a <b>${esc(data.config.assistita)}</b>`:''} nei seguenti giorni:</p>
       <table>${ks.map(k=>`<tr><td>${dayLabel(k)}</td><td>${eur(amount(k))} · ${paid(k)?(data.conti[k]?.conferma?'confermato':'pagato'):'da pagare'}</td></tr>`).join('')}<tr class="tot"><td>Totale</td><td>${eur(tot)}</td></tr></table>
       ${cs.map(c=>c.metodo==='impronta'
-        ?`<p style="margin:14px 0 4px">Ricevuti <b>${eur(c.importo)}</b>: confermato con l’impronta sul telefono di ${esc(c.nome||herName())} il ${when(c.at)}. <span data-ver="${esc(c.id)}" style="font-weight:700">verifica…</span></p>`
+        ?`<p style="margin:14px 0 6px">Per ricevuta di <b>${eur(c.importo)}</b>:</p>
+          <div style="border:2px solid #1f7a4d;border-radius:10px;padding:10px 12px;margin-bottom:6px">
+            <div style="font:700 13px Inter,sans-serif;color:#1f7a4d;letter-spacing:.02em">FIRMATO</div>
+            <div style="font-size:20px;font-style:italic;margin:2px 0">${esc(c.nome||data.config.aiutante||herName())}</div>
+            <div style="font-size:13px;color:#444">con impronta digitale il ${when(c.at)}</div>
+            <div data-ver="${esc(c.id)}" style="font:700 13px Inter,sans-serif;margin-top:4px">verifica…</div>
+          </div>`
         :`<p style="margin:14px 0 4px">Ricevuti <b>${eur(c.importo)}</b>, confermato con firma il ${when(c.at)}${c.nome?` da ${esc(c.nome)}`:''}.</p><img src="${c.firma&&c.firma.startsWith('data:image/png')?c.firma:''}" alt="Firma" style="max-width:220px;width:100%;border-bottom:1px solid #111">`).join('')}
-      ${!cs.length?`<p><i>${pk.length?'Pagamento segnato senza conferma.':'Nessuna conferma per questo mese.'}</i></p>`:''}
-      ${unsigned.length&&cs.length?`<p style="font-size:13px"><i>${unsigned.length} ${unsigned.length===1?'giorno segnato pagato':'giorni segnati pagati'} senza firma.</i></p>`:''}
     </div>
-    ${M&&unsigned.length?`<div class="warn" style="margin-top:12px">${unsigned.length===1?'1 giorno risulta pagato':`${unsigned.length} giorni risultano pagati`} senza la conferma di ${esc(herName())}.<div class="acts"><button class="sec" id="mReset">Rimetti da pagare, così lo conferma lei</button></div></div>`:''}
     <div class="acts"><button class="sec" id="mClose">Chiudi</button>${M?`<button class="pri" id="mPdf">Scarica PDF</button>`:''}</div>
     <p class="hint" id="mMsg"></p>`);
   $('mClose').onclick=close;
-  if($('mReset'))$('mReset').onclick=async()=>{
-    const ok=await change(x=>{unsigned.forEach(k=>{if(x.conti[k]&&!x.conti[k].conferma){const c={...x.conti[k]};delete c.pagato;if(c.importo!=null)x.conti[k]=c;else delete x.conti[k]}})},`Da pagare di nuovo: ${mese}`,`${cap(mese)} di nuovo da pagare`);
-    if(ok)openMonth(ym);
-  };
   cs.forEach(async c=>{const v=await verifyConf(c),el=panel.querySelector(`[data-ver="${CSS.escape(c.id)}"]`);if(el&&v!==null){el.textContent=v?'✓ Firma digitale verificata':'⚠ Firma non verificabile';el.style.color=v?'#1f7a4d':'#b3261e'}});
   if($('mPdf'))$('mPdf').onclick=()=>makePdf(ym);
 }
