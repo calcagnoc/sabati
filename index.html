@@ -89,6 +89,7 @@ header h1{font-size:clamp(26px,6vw,36px);font-weight:700}
 .pill.on{border-color:var(--sky);background:var(--sky);color:var(--skyink)}
 .pill.paid.on{border-color:var(--ok);background:var(--okbg);color:var(--ok)}
 .pill[disabled]{visibility:hidden}
+.pill.on[disabled]{visibility:visible;opacity:.75;cursor:default}
 .pill.ro{display:inline-flex;align-items:center;min-height:44px;border-style:dashed}
 .more{width:100%;margin:18px 0 40px;border:2px dashed var(--line);border-radius:14px;color:var(--mute);font-weight:500}
 .empty{padding:28px 0;color:var(--mute);text-align:center}
@@ -505,9 +506,14 @@ function openMonth(ym){
       ${!cs.length?`<p><i>${pk.length?'Pagamento segnato senza conferma.':'Nessuna conferma per questo mese.'}</i></p>`:''}
       ${unsigned.length&&cs.length?`<p style="font-size:13px"><i>${unsigned.length} ${unsigned.length===1?'giorno segnato pagato':'giorni segnati pagati'} senza firma.</i></p>`:''}
     </div>
+    ${M&&unsigned.length?`<div class="warn" style="margin-top:12px">${unsigned.length===1?'1 giorno risulta pagato':`${unsigned.length} giorni risultano pagati`} senza la conferma di ${esc(herName())}.<div class="acts"><button class="sec" id="mReset">Rimetti da pagare, così lo conferma lei</button></div></div>`:''}
     <div class="acts"><button class="sec" id="mClose">Chiudi</button>${M?`<button class="pri" id="mPdf">Scarica PDF</button>`:''}</div>
     <p class="hint" id="mMsg"></p>`);
   $('mClose').onclick=close;
+  if($('mReset'))$('mReset').onclick=async()=>{
+    const ok=await change(x=>{unsigned.forEach(k=>{if(x.conti[k]&&!x.conti[k].conferma){const c={...x.conti[k]};delete c.pagato;if(c.importo!=null)x.conti[k]=c;else delete x.conti[k]}})},`Da pagare di nuovo: ${mese}`,`${cap(mese)} di nuovo da pagare`);
+    if(ok)openMonth(ym);
+  };
   cs.forEach(async c=>{const v=await verifyConf(c),el=panel.querySelector(`[data-ver="${CSS.escape(c.id)}"]`);if(el&&v!==null){el.textContent=v?'✓ Firma digitale verificata':'⚠ Firma non verificabile';el.style.color=v?'#1f7a4d':'#b3261e'}});
   if($('mPdf'))$('mPdf').onclick=()=>makePdf(ym);
 }
