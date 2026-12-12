@@ -508,16 +508,25 @@ function showSetup(){
   $('main').innerHTML=`<div class="setup"><h2>Collega l’app</h2>
     <p>Se sei la persona che aiuta, apri il link che ti hanno mandato su WhatsApp: l’app si collega da sola.</p>
     <p class="hint">Per la famiglia: incolla la chiave GitHub (fine-grained, solo il repository <b>sabati-dati</b>, permesso Contents in lettura e scrittura).</p>
-    <input id="kTok" type="password" autocomplete="off" placeholder="github_pat_…">
+    <input id="kTok" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…">
+    <button id="kShow" type="button" style="background:var(--card);color:var(--ink);margin-right:8px">Mostra</button>
     <button id="kOk">Collega</button><p class="hint" id="kMsg"></p></div>`;
   $('kOk').onclick=async()=>{
-    const tok=$('kTok').value.trim();if(!tok)return;$('kMsg').textContent='Controllo…';
-    try{const r=await fetch(`https://api.github.com/repos/${conn.owner}/${conn.repo}`,{headers:{Authorization:'Bearer '+tok,Accept:'application/vnd.github+json'}});
-      if(r.status===401)throw new Error('Chiave non valida.');if(!r.ok)throw new Error('Il repository sabati-dati non si apre con questa chiave.');
+    const tok=$('kTok').value.replace(/\s+/g,'');if(!tok)return;const m=$('kMsg');m.textContent='Controllo…';
+    const hd={Authorization:'Bearer '+tok,Accept:'application/vnd.github+json'};
+    const pre=tok.startsWith('github_pat_')?'':' (attenzione: una chiave fine-grained inizia con github_pat_)';
+    try{
+      const u=await fetch('https://api.github.com/user',{headers:hd,cache:'no-store'});
+      if(u.status===401)throw new Error(`Chiave non valida: GitHub non la riconosce. Lunghezza incollata: ${tok.length} caratteri${pre}.`);
+      const who=u.ok?(await u.json()).login:'?';
+      const r=await fetch(`https://api.github.com/repos/${conn.owner}/${conn.repo}`,{headers:hd,cache:'no-store'});
+      if(!r.ok){let det='';try{det=(await r.json()).message||''}catch(e){}
+        throw new Error(`La chiave è dell'account “${who}”, ma GitHub non le apre ${conn.owner}/${conn.repo} (errore ${r.status}${det?': '+det:''}).${who!==conn.owner&&who!=='?'?' La chiave è di un altro account.':''}`)}
       const j=await r.json();if(j.permissions&&j.permissions.push===false)throw new Error('La chiave può solo leggere: serve anche la scrittura.');
       conn={...conn,token:tok,role:'casa'};lsSet(LS,conn);location.reload();
-    }catch(e){$('kMsg').textContent=e.message}
+    }catch(e){m.textContent=e.message||String(e)}
   };
+  $('kShow').onclick=()=>{const i=$('kTok');i.type=i.type==='password'?'text':'password'};
 }
 
 async function refresh(){
