@@ -216,6 +216,14 @@ async function change(fn,message,okMsg,undoFn){
   catch(e){busy--;data=normalize(JSON.parse(before));render();setStatus(e.message||ERR);return false}
 }
 
+/* ---------- notifications to the family phone (ntfy.sh) ---------- */
+const NTFY_DEFAULT='sabati-eac16532b14b';
+const ntfyTopic=()=>String(data.config.ntfy||NTFY_DEFAULT).trim();
+function notify(text,tags){
+  // only what Luisa does from her phone is announced; never blocks the app
+  try{fetch('https://ntfy.sh/'+encodeURIComponent(ntfyTopic()),{method:'POST',body:text,headers:{Title:'SABATI',Tags:tags||'calendar'}}).catch(()=>{})}catch(e){}
+}
+
 /* ---------- money ---------- */
 const rates=()=>{const r=(data.config.rates||[]).filter(x=>typeof x.importo==='number'&&typeof x.dal==='string').sort((a,b)=>a.dal<b.dal?-1:1);return r.length?r:[{dal:'2000-01-01',importo:35}]};
 const rateAt=k=>{const r=rates();let v=r[0].importo;for(const x of r)if(x.dal<=k)v=x.importo;return v};
@@ -337,10 +345,12 @@ function toggle(k,what){
     const prev=data.presenze[k];
     if(prev){
       if(paid(k))return;
-      change(x=>{delete x.presenze[k];if(x.conti[k]&&!x.conti[k].importo)delete x.conti[k]},`Tolto ${k}`,`Tolto ${lab}`,()=>change(x=>{x.presenze[k]=prev},`Rimesso ${k}`));
+      change(x=>{delete x.presenze[k];if(x.conti[k]&&!x.conti[k].importo)delete x.conti[k]},`Tolto ${k}`,`Tolto ${lab}`,()=>change(x=>{x.presenze[k]=prev},`Rimesso ${k}`))
+        .then(ok=>{if(ok&&!manager())notify(`${herName()} ha tolto la presenza di ${dayLabel(k).toLowerCase()}`,'x')});
     }else{
       const v={data:k,nota:'',da:manager()?'casa':'lei',at:stamp()};
-      change(x=>{x.presenze[k]=v},`Presenza ${k}`,`Segnato ${lab}: ${eur(rateAt(k))}`,()=>change(x=>{delete x.presenze[k]},`Tolto ${k}`));
+      change(x=>{x.presenze[k]=v},`Presenza ${k}`,`Segnato ${lab}: ${eur(rateAt(k))}`,()=>change(x=>{delete x.presenze[k]},`Tolto ${k}`))
+        .then(ok=>{if(ok&&!manager())notify(`${herName()}: presente ${dayLabel(k).toLowerCase()}`,'white_check_mark')});
     }
   }
 }
@@ -475,6 +485,7 @@ function openConfirm(ym){
       msg.textContent='Salvataggio…';
       const ok=await change(x=>{x.conferme[conf.id]=conf;ks.forEach(k=>{x.conti[k]={...(x.conti[k]||{}),data:k,pagato:true,conferma:conf.id}})},`Conferma con impronta ${monthName(ym)}: ${eur(tot)}`);
       if(!ok)throw new Error(ERR);
+      notify(`${herName()} ha confermato di aver ricevuto ${eur(tot)} per ${monthName(ym)}`,'moneybag');
       open(`<h2>Grazie!</h2><div class="conf">Hai confermato con l’impronta di aver ricevuto <b>${eur(tot)}</b> per ${monthName(ym)}, il ${when(conf.at)}.</div><div class="acts"><button class="pri" id="cDone">Chiudi</button></div>`);$('cDone').onclick=close;
     }catch(e){
       btn.disabled=false;
@@ -511,7 +522,7 @@ function openMonth(ym){
           </div>`
         :`<p style="margin:14px 0 4px">Ricevuti <b>${eur(c.importo)}</b>, confermato con firma il ${when(c.at)}${c.nome?` da ${esc(c.nome)}`:''}.</p><img src="${c.firma&&c.firma.startsWith('data:image/png')?c.firma:''}" alt="Firma" style="max-width:220px;width:100%;border-bottom:1px solid #111">`).join('')}
     </div>
-    <div class="acts"><button class="sec" id="mClose">Chiudi</button>${M?`<button class="pri" id="mPdf">Scarica PDF</button>`:''}</div>
+    <div class="acts"><button class="sec" id="mClose">Chiudi</button><button class="pri" id="mPdf">Scarica PDF</button></div>
     <p class="hint" id="mMsg"></p>`);
   $('mClose').onclick=close;
   cs.forEach(async c=>{const v=await verifyConf(c),el=panel.querySelector(`[data-ver="${CSS.escape(c.id)}"]`);if(el&&v!==null){el.textContent=v?'✓ Firma digitale verificata':'⚠ Firma non verificabile';el.style.color=v?'#1f7a4d':'#b3261e'}});
@@ -569,6 +580,10 @@ $('openSet').onclick=()=>{
     <label for="sAss">Persona assistita</label><input id="sAss" autocomplete="off">
     <label for="sTel">Suo numero WhatsApp (per i promemoria)</label><input id="sTel" type="tel" inputmode="tel" autocomplete="off" placeholder="Es. 333 1234567">
     <div class="acts"><button class="sec" id="sCancel">Chiudi</button><button class="pri" id="sOk">Salva</button></div>
+    <label>Notifiche sul tuo telefono</label>
+    <p class="hint" style="margin-top:0">Installa l’app <b>ntfy</b> dal Play Store, tocca <b>+</b> e iscriviti a questo canale. Ti arriva una notifica quando ${esc(herName())} segna una presenza o conferma un pagamento.</p>
+    <div class="key"><input id="sNtfy" readonly value="${esc(ntfyTopic())}"><button class="sec" id="sNtfyCopy" style="border-radius:12px;padding:0 14px">Copia</button></div>
+    <div class="acts"><button class="sec" id="sNtfyTest">Manda una notifica di prova</button></div>
     <label>Link per il suo telefono</label>
     <p class="hint" style="margin-top:0">Mandalo solo a lei: aperto una volta, collega la sua app. Contiene la chiave.</p>
     <div class="acts"><button class="sec" id="sLink">Copia il link</button><a class="sec" id="sWa" style="flex:1;border-radius:14px;font-weight:600;display:flex;align-items:center;justify-content:center;min-height:44px;color:inherit;text-decoration:none" href="https://wa.me/?text=${encodeURIComponent('Ecco la tua app per segnare i sabati. Aprila una volta e poi aggiungila alla schermata Home: '+link)}" target="_blank" rel="noopener">Invia su WhatsApp</a></div>
@@ -580,6 +595,8 @@ $('openSet').onclick=()=>{
   $('sAiu').value=c.aiutante;$('sPag').value=c.pagatore;$('sAss').value=c.assistita;$('sTel').value=c.telefono||'';
   $('sCancel').onclick=close;
   $('sLink').onclick=async()=>{try{await navigator.clipboard.writeText(link);$('sLink').textContent='Copiato ✓'}catch(e){$('sLink').textContent='Non riesco a copiare'}};
+  $('sNtfyCopy').onclick=async()=>{try{await navigator.clipboard.writeText(ntfyTopic());$('sNtfyCopy').textContent='Copiato ✓'}catch(e){$('sNtfy').select()}};
+  $('sNtfyTest').onclick=()=>{notify('Prova: le notifiche di SABATI funzionano','bell');$('sNtfyTest').textContent='Inviata: controlla il telefono'};
   $('sQrLei').onclick=()=>showQr(link,'Per il suo telefono','Fallo inquadrare a lei con la fotocamera: si apre la sua versione, con il pulsante “Sono venuta oggi”.');
   $('sQrMe').onclick=()=>showQr(location.origin+location.pathname+'#casa='+encodeURIComponent(conn.token),'Per un tuo telefono','Inquadralo con la fotocamera del tuo telefono: si apre la tua versione completa, già collegata.');
   $('sOut').onclick=()=>{conn={...conn,token:''};lsSet(LS,conn);try{localStorage.removeItem(CACHE)}catch(e){};close();render()};
