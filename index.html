@@ -148,6 +148,8 @@ header h1{font-size:clamp(26px,6vw,36px);font-weight:700}
 .mlist label{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);min-height:44px;font-weight:500}
 .mlist input{width:22px;height:22px;accent-color:var(--or)}
 .mlist small{display:block;color:var(--mute);font-weight:400}
+.pad{display:block;width:100%;height:170px;background:#fff;border:2px dashed var(--line);border-radius:12px;touch-action:none;margin-top:6px}
+.decl{background:var(--card);border-radius:12px;padding:12px 14px;font-size:15px;margin:12px 0 6px}
 .conf{background:var(--okbg);color:var(--ok);border-radius:12px;padding:10px 12px;font-size:14px;margin:10px 0}
 .conf img{display:block;max-width:240px;width:100%;background:#fff;border-radius:8px;margin-top:6px}
 .key{display:flex;gap:8px}.key input{flex:1}
@@ -337,7 +339,7 @@ function render(){
     const any=ks.some(k=>k.startsWith(g));
     const allPaid=any&&monthDays(g).every(paid);
     const op=openM.has(g)||filter==='due';
-    return `<section class="month"><h2 class="mhead${op?' open':''}" data-m="${g}" role="button" aria-expanded="${op}"><b><span class="chev">›</span>${cap(MESI[d0.getMonth()])} ${d0.getFullYear()}</b><span>${sum?eur(sum):''}${any?` · ${monthState(g)}`:''}${allPaid?`<button class="rc" data-rc="${g}">Ricevuta</button>`:''}</span></h2>`+
+    return `<section class="month"><h2 class="mhead${op?' open':''}" data-m="${g}" role="button" aria-expanded="${op}"><b><span class="chev">›</span>${cap(MESI[d0.getMonth()])} ${d0.getFullYear()}</b><span>${sum?eur(sum):''}${any?` · ${monthState(g)}`:''}${allPaid?`<button class="rc" data-rc="${g}">Quietanza</button>`:''}</span></h2>`+
       (op?gk:[]).map(k=>{
         const p=data.presenze[k], d=parse(k), fut=k>t, sat=d.getDay()===6, c=came(k), pd=paid(k);
         const by=c?(p.da==='lei'?(M?`segnato da ${esc(herName())}`:'segnato da te'):(M?'':'segnato dalla famiglia')):'';
@@ -409,10 +411,9 @@ function openRiep(){
   open(`<h2>Riepilogo</h2>`+(ms.length?ms.map(g=>{
     const ks=monthDays(g), tot=monthSum(ks), allPaid=ks.every(paid), pend=pm.includes(g);
     return `<div class="rmonth"><b>${cap(monthName(g))}</b><span>${allPaid?'✓ pagato':pend?'da confermare':'in corso'}</span></div>`+
-      (pend?`<div class="ready" style="margin:6px 0 8px"><p><b>Hai ricevuto ${eur(monthSum(ks.filter(k=>!paid(k))))}?</b> Confermalo con l’impronta.</p><button data-conf="${g}">Conferma</button></div>`:'')+
+      (pend?`<div class="ready" style="margin:6px 0 8px"><p><b>Hai ricevuto ${eur(monthSum(ks.filter(k=>!paid(k))))}?</b> Confermalo con la tua firma.</p><button data-conf="${g}">Conferma</button></div>`:'')+
       ks.map(k=>`<div class="rday"><span>${dayLabel(k)}</span><span>${eur(amount(k))}</span></div>`).join('')+
-      `<div class="rtot"><span>${allPaid||pend?'Totale':'Totale finora'}</span><span>${eur(tot)}</span></div>`+
-      (allPaid?`<div class="acts" style="margin:0 0 8px"><button class="sec" data-rc="${g}">Ricevuta</button></div>`:'');
+      `<div class="rtot"><span>${allPaid||pend?'Totale':'Totale finora'}</span><span>${eur(tot)}</span></div>`;
   }).join(''):'<p class="empty">Nessuna presenza ancora.</p>')+`<div class="acts"><button class="pri" id="rBack">Indietro</button></div>`);
   $('rBack').onclick=close;
   panel.querySelectorAll('[data-conf]').forEach(b=>b.onclick=()=>openConfirm(b.dataset.conf));
@@ -511,44 +512,45 @@ async function verifyConf(c){
   verified[c.id]=ok;return ok;
 }
 
+// the text she signs: payment received for that month, nothing else due for that month
+function declText(ym,tot){
+  const c=data.config, d=parse(ym+'-01'), mese=`${MESI[d.getMonth()]} ${d.getFullYear()}`;
+  return `Io sottoscritta ${c.aiutante||'…'} dichiaro di aver ricevuto${c.pagatore?' da '+c.pagatore:''} la somma di ${eur(tot)} quale compenso per l’assistenza prestata${c.assistita?' a '+c.assistita:''} nel mese di ${mese}, nei giorni sopra indicati. Con questo pagamento dichiaro di essere stata interamente pagata per il mese di ${mese} e di non avere null’altro a pretendere per tale periodo.`;
+}
 function openConfirm(ym){
   const ks=monthDays(ym).filter(k=>!paid(k));
   if(!ks.length||!closed(ym))return;
-  const tot=monthSum(ks), mine=lsGet('sabati.passkey'), hasKey=passkeys().some(p=>p.id===mine);
+  const tot=monthSum(ks), decl=declText(ym,tot);
   open(`<h2>Pagamento di ${monthName(ym)}</h2>
     <div class="mlist">${ks.map(k=>`<label style="cursor:default"><span>${dayLabel(k)}<small>${eur(amount(k))}${data.presenze[k].nota?' · '+esc(data.presenze[k].nota):''}</small></span></label>`).join('')}</div>
     <p style="font-weight:600;margin:14px 0 4px">Totale: ${eur(tot)}</p>
-    <p class="hint" style="margin-top:0">Confermando dichiari di aver ricevuto ${eur(tot)} per ${monthName(ym)}. Il telefono ti chiederà l’impronta (o il PIN).</p>
-    ${hasKey?'':`<div class="warn" style="margin-top:12px">La prima volta il telefono ti chiede di <b>registrare l’impronta per l’app</b>: tocca “Continua” e appoggia il dito. Serve una volta sola.</div>`}
-    <div class="acts"><button class="sec" id="cClose">Chiudi</button><button class="pri" id="cOk">Conferma</button></div>
+    <div class="decl">${esc(decl)}</div>
+    <label for="pad" style="font-weight:600">Firma qui con il dito</label>
+    <canvas class="pad" id="pad" aria-label="Spazio per la firma"></canvas>
+    <div class="acts"><button class="sec" id="padClear">Cancella firma</button></div>
+    <div class="acts"><button class="sec" id="cClose">Chiudi</button><button class="pri" id="cOk" disabled>Conferma</button></div>
     <p class="hint" id="cMsg"></p>`);
   $('cClose').onclick=close;
-  if(!canPasskey()){$('cOk').disabled=true;$('cMsg').textContent='Questo browser non permette l’impronta. Apri l’app con Chrome aggiornato.';return}
+  const cv=$('pad'), r=cv.getBoundingClientRect(), dpr=Math.max(1,window.devicePixelRatio||1);
+  cv.width=Math.round(r.width*dpr);cv.height=Math.round(r.height*dpr);
+  const g=cv.getContext('2d');g.scale(dpr,dpr);g.lineWidth=2.6;g.lineCap='round';g.lineJoin='round';g.strokeStyle='#111';
+  let drawing=false, ink=0, last=null;
+  const pt=e=>{const b=cv.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top]};
+  cv.onpointerdown=e=>{e.preventDefault();cv.setPointerCapture(e.pointerId);drawing=true;last=pt(e);g.beginPath();g.arc(last[0],last[1],1.2,0,7);g.fillStyle='#111';g.fill();ink++};
+  cv.onpointermove=e=>{if(!drawing)return;const p=pt(e);g.beginPath();g.moveTo(last[0],last[1]);g.lineTo(p[0],p[1]);g.stroke();ink+=Math.hypot(p[0]-last[0],p[1]-last[1]);last=p;$('cOk').disabled=ink<60};
+  cv.onpointerup=cv.onpointercancel=()=>{drawing=false};
+  $('padClear').onclick=()=>{g.clearRect(0,0,cv.width,cv.height);ink=0;$('cOk').disabled=true};
   $('cOk').onclick=async()=>{
     const msg=$('cMsg'), btn=$('cOk');btn.disabled=true;
-    try{
-      let keyId=lsGet('sabati.passkey');
-      if(!passkeys().some(p=>p.id===keyId)){msg.textContent='Registrazione dell’impronta…';keyId=(await registerPhone()).id}
-      const conf={id:'c'+Date.now(),mese:ym,at:stamp(),importo:tot,giorni:ks.map(k=>({data:k,importo:amount(k)})),nome:data.config.aiutante||'',metodo:'impronta'};
-      msg.textContent='Appoggia il dito per confermare…';
-      const as=await navigator.credentials.get({publicKey:{challenge:await sha256(payloadOf(conf)),rpId:location.hostname,
-        allowCredentials:[{type:'public-key',id:unb64u(keyId)}],userVerification:'required',timeout:90000}});
-      Object.assign(conf,{cred:as.id,authData:b64u(as.response.authenticatorData),clientData:b64u(as.response.clientDataJSON),sig:b64u(as.response.signature)});
-      msg.textContent='Salvataggio…';
-      const ok=await change(x=>{x.conferme[conf.id]=conf;ks.forEach(k=>{x.conti[k]={...(x.conti[k]||{}),data:k,pagato:true,conferma:conf.id}})},`Conferma con impronta ${monthName(ym)}: ${eur(tot)}`);
-      if(!ok)throw new Error(ERR);
-      notify(`${herName()} ha confermato di aver ricevuto ${eur(tot)} per ${monthName(ym)}`,'moneybag');
-      open(`<h2>Grazie!</h2><div class="conf">Hai confermato con l’impronta di aver ricevuto <b>${eur(tot)}</b> per ${monthName(ym)}, il ${when(conf.at)}.</div><div class="acts"><button class="pri" id="cDone">Chiudi</button></div>`);$('cDone').onclick=close;
-    }catch(e){
-      btn.disabled=false;
-      msg.textContent=e&&e.name==='NotAllowedError'?'Conferma annullata o impronta non riconosciuta. Riprova.'
-        :e&&e.name==='InvalidStateError'?'Questo telefono è già registrato: riprova.'
-        :(e&&e.message)||'Non è stato possibile confermare. Riprova.';
-      if(e&&e.name==='NotAllowedError'&&passkeys().length){
-        msg.insertAdjacentHTML('beforeend',' <button class="link" id="cReg" style="min-height:36px">Hai cambiato telefono? Registra questo</button>');
-        $('cReg').onclick=async()=>{try{lsSet('sabati.passkey',null);await registerPhone();msg.textContent='Telefono registrato: ora tocca di nuovo Conferma.'}catch(err){msg.textContent=err.message||'Registrazione non riuscita.'}};
-      }
-    }
+    // smaller copy of the signature, to keep the data file light
+    const sc=document.createElement('canvas');sc.width=Math.round(r.width*1.5);sc.height=Math.round(r.height*1.5);sc.getContext('2d').drawImage(cv,0,0,sc.width,sc.height);
+    const conf={id:'c'+Date.now(),mese:ym,at:stamp(),importo:tot,giorni:ks.map(k=>({data:k,importo:amount(k)})),nome:data.config.aiutante||'',pagatore:data.config.pagatore||'',metodo:'firma',dichiarazione:decl,firma:sc.toDataURL('image/png')};
+    conf.hash=b64u(await sha256(JSON.stringify([conf.mese,conf.importo,conf.giorni,conf.at,conf.dichiarazione,conf.firma])));
+    msg.textContent='Salvataggio…';
+    const ok=await change(x=>{x.conferme[conf.id]=conf;ks.forEach(k=>{x.conti[k]={...(x.conti[k]||{}),data:k,pagato:true,conferma:conf.id}})},`Quietanza firmata ${monthName(ym)}: ${eur(tot)}`);
+    if(!ok){btn.disabled=false;msg.textContent=ERR;return}
+    notify(`${herName()} ha firmato la quietanza: ${eur(tot)} per ${monthName(ym)}`,'moneybag');
+    open(`<h2>Grazie!</h2><div class="conf">Hai firmato la quietanza: hai ricevuto <b>${eur(tot)}</b> per ${monthName(ym)}. Firmato il ${when(conf.at)}.</div><div class="acts"><button class="pri" id="cDone">Chiudi</button></div>`);$('cDone').onclick=close;
   };
 }
 
@@ -561,7 +563,7 @@ function openMonth(ym){
   const tot=ks.reduce((s,k)=>s+amount(k),0), pk=ks.filter(paid), cs=confsFor(ym);
   open(`<h2>${cap(mese)}</h2>
     <div class="doc">
-      <h3>Ricevuta di pagamento</h3>
+      <h3>${cs.some(c=>c.metodo==='firma')?'Quietanza di pagamento':'Ricevuta di pagamento'}</h3>
       <p>${esc(data.config.aiutante||'La collaboratrice')} ha prestato aiuto${data.config.assistita?` a <b>${esc(data.config.assistita)}</b>`:''} nei seguenti giorni:</p>
       <table>${ks.map(k=>`<tr><td>${dayLabel(k)}</td><td>${eur(amount(k))} · ${paid(k)?(data.conti[k]?.conferma?'confermato':'pagato'):'da pagare'}</td></tr>`).join('')}<tr class="tot"><td>Totale</td><td>${eur(tot)}</td></tr></table>
       ${cs.map(c=>c.metodo==='impronta'
@@ -572,9 +574,9 @@ function openMonth(ym){
             <div style="font-size:13px;color:#444">con impronta digitale il ${when(c.at)}</div>
             <div data-ver="${esc(c.id)}" style="font:700 13px Inter,sans-serif;margin-top:4px">verifica…</div>
           </div>`
-        :`<p style="margin:14px 0 4px">Ricevuti <b>${eur(c.importo)}</b>, confermato con firma il ${when(c.at)}${c.nome?` da ${esc(c.nome)}`:''}.</p><img src="${c.firma&&c.firma.startsWith('data:image/png')?c.firma:''}" alt="Firma" style="max-width:220px;width:100%;border-bottom:1px solid #111">`).join('')}
+        :`${c.dichiarazione?`<p style="margin:14px 0 4px">${esc(c.dichiarazione)}</p>`:`<p style="margin:14px 0 4px">Ricevuti <b>${eur(c.importo)}</b>.</p>`}<p style="margin:4px 0;font-size:13px;color:#444">Firmato il ${when(c.at)}${c.nome?` da ${esc(c.nome)}`:''}:</p><img src="${c.firma&&c.firma.startsWith('data:image/png')?c.firma:''}" alt="Firma" style="max-width:220px;width:100%;border-bottom:1px solid #111">`).join('')}
     </div>
-    <div class="acts"><button class="sec" id="mClose">Chiudi</button><button class="pri" id="mPdf">Scarica PDF</button></div>
+    <div class="acts"><button class="sec" id="mClose">Chiudi</button>${M?'<button class="pri" id="mPdf">Scarica PDF</button>':''}</div>
     <p class="hint" id="mMsg"></p>`);
   $('mClose').onclick=close;
   cs.forEach(async c=>{const v=await verifyConf(c),el=panel.querySelector(`[data-ver="${CSS.escape(c.id)}"]`);if(el&&v!==null){el.textContent=v?'✓ Firma digitale verificata':'⚠ Firma non verificabile';el.style.color=v?'#1f7a4d':'#b3261e'}});
@@ -589,7 +591,7 @@ async function makePdf(ym){
   const ks=Object.keys(data.presenze).filter(k=>k.startsWith(ym)).sort(), tot=ks.reduce((s,k)=>s+amount(k),0), cs=confsFor(ym);
   const doc=new window.jspdf.jsPDF({unit:'mm',format:'a4'});
   const W=210,L=25,R=W-25;let y=30;
-  doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text('Ricevuta di pagamento',W/2,y,{align:'center'});y+=8;
+  doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text(cs.some(x=>x.metodo==='firma')?'Quietanza di pagamento':'Ricevuta di pagamento',W/2,y,{align:'center'});y+=8;
   doc.setFont('helvetica','normal');doc.setFontSize(11);doc.setTextColor(90);doc.text(cap(mese),W/2,y,{align:'center'});doc.setTextColor(0);y+=14;
   doc.setFontSize(12);
   const c=data.config;
@@ -609,14 +611,17 @@ async function makePdf(ym){
       doc.setTextColor(110);doc.text('Codice conferma: '+cf.id+' · impronta del dispositivo: '+String(cf.cred||'').slice(0,16)+'…',L,y);doc.text('Firma elettronica semplice (art. 20 CAD). Il dato biometrico non lascia il telefono.',L,y+4);
       doc.setTextColor(0);doc.setFontSize(12);y+=14;continue;
     }
-    const t=`${cf.nome||c.aiutante||'La collaboratrice'} ha confermato di aver ricevuto ${eur(cf.importo)} il ${when(cf.at)}, firmando dall'app:`;
-    const tl=doc.splitTextToSize(t,R-L);doc.text(tl,L,y,{lineHeightFactor:1.4});y+=tl.length*6+2;
-    try{if(cf.firma&&cf.firma.startsWith('data:image/png')){doc.addImage(cf.firma,'PNG',L,y,70,21);y+=24}}catch(e){}
-    doc.line(L,y,L+70,y);doc.setFontSize(9);doc.setTextColor(110);doc.text('Firma elettronica semplice (art. 20 CAD)',L,y+4);doc.setTextColor(0);doc.setFontSize(12);y+=14;
+    const t=(cf.dichiarazione||`${cf.nome||c.aiutante||'La collaboratrice'} dichiara di aver ricevuto ${eur(cf.importo)}.`).replace(/’/g,"'");
+    const tl=doc.splitTextToSize(t,R-L);doc.text(tl,L,y,{lineHeightFactor:1.5});y+=tl.length*7+6;
+    if(y>220){doc.addPage();y=30}
+    doc.text(`Firmato il ${when(cf.at)}`,L,y);y+=4;
+    try{if(cf.firma&&cf.firma.startsWith('data:image/png')){doc.addImage(cf.firma,'PNG',L,y,80,32);y+=33}}catch(e){}
+    doc.line(L,y,L+80,y);doc.setFontSize(10);doc.text(cf.nome||c.aiutante||'',L,y+5);
+    doc.setFontSize(8);doc.setTextColor(110);doc.text('Firma elettronica semplice apposta sul telefono (art. 20 CAD) · codice '+cf.id+(cf.hash?' · controllo '+cf.hash.slice(0,12):''),L,y+11);doc.setTextColor(0);doc.setFontSize(12);y+=20;
   }
   if(!cs.length){doc.setTextColor(110);doc.text('Nessuna conferma registrata per questo mese.',L,y);doc.setTextColor(0)}
   const blob=doc.output('blob'), url=URL.createObjectURL(blob), a=document.createElement('a');
-  a.href=url;a.download=`Ricevuta ${mese}.pdf`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
+  a.href=url;a.download=`${cs.some(x=>x.metodo==='firma')?'Quietanza':'Ricevuta'} ${mese}.pdf`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
   msg.textContent='PDF scaricato.';
 }
 
@@ -645,7 +650,7 @@ $('openSet').onclick=()=>{
     <p class="hint" style="margin-top:0">Si apre il codice sullo schermo: lo inquadri con la fotocamera dell'altro telefono e l'app si collega.</p>
     <div class="acts"><button class="sec" id="sQrLei">Per il suo telefono</button><button class="sec" id="sQrMe">Per un mio telefono</button></div>
     <label>Nuova collaboratrice</label>
-    <p class="hint" style="margin-top:0">Cancella tutte le presenze, i pagamenti, le conferme, il nome, il numero e i telefoni registrati per l’impronta. Restano il compenso attuale, chi paga, la persona assistita e le notifiche.</p>
+    <p class="hint" style="margin-top:0">Cancella tutte le presenze, i pagamenti, le conferme, il nome e il numero. Restano il compenso attuale, chi paga, la persona assistita e le notifiche.</p>
     <div class="acts"><button class="sec danger" id="sReset">Cancella tutto e ricomincia</button></div>
     <label>Questo dispositivo</label>
     <div class="acts"><button class="sec danger" id="sOut">Scollega questo telefono</button></div>`);
@@ -659,7 +664,7 @@ $('openSet').onclick=()=>{
   $('sReset').onclick=()=>{
     const n=Object.keys(data.presenze).length;
     open(`<h2>Cancellare tutto?</h2>
-      <div class="warn">Verranno cancellati <b>${n} ${n===1?'giorno':'giorni'}</b> di presenza, tutti i pagamenti e le conferme, il nome e il numero di ${esc(data.config.aiutante||'chi aiuta')} e i telefoni registrati per l’impronta. Dall’app non si potrà tornare indietro.</div>
+      <div class="warn">Verranno cancellati <b>${n} ${n===1?'giorno':'giorni'}</b> di presenza, tutti i pagamenti e le conferme, il nome e il numero di ${esc(data.config.aiutante||'chi aiuta')}. Dall’app non si potrà tornare indietro.</div>
       <div class="acts"><button class="sec" id="rNo">Annulla</button><button class="pri" id="rYes" style="background:#b3261e">Sì, cancella tutto</button></div>`);
     $('rNo').onclick=close;
     $('rYes').onclick=async()=>{
