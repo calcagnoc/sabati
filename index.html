@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SABATI</title>
+<title>PRESENZE</title>
 <meta name="theme-color" content="#4fb3e8">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon2-192.png">
@@ -43,11 +43,11 @@ header h1{font-size:clamp(26px,6vw,36px);font-weight:700}
 </style>
 <header>
   <div class="wrap">
-    <div class="top"><h1 id="title">SABATI</h1><button class="gear" id="openSet" aria-label="Impostazioni">⚙</button></div>
+    <div class="top"><h1 id="title">PRESENZE</h1><button class="gear" id="openSet" aria-label="Impostazioni">⚙</button></div>
     <div class="due"><small>Ancora da pagare</small><div class="num" id="due">€ 0</div><small id="dueNote" style="margin-top:6px"></small></div>
     <div class="stats">
-      <div><b id="sMonth">0</b><span id="sMonthL">sabati a dicembre</span></div>
-      <div><b id="sYear">0</b><span id="sYearL">sabati nel 2026</span></div>
+      <div><b id="sMonth">0</b><span id="sMonthL">presenze a dicembre</span></div>
+      <div><b id="sYear">0</b><span id="sYearL">presenze nel 2026</span></div>
       <div><b id="sPaid">€ 0</b><span>pagati in tutto</span></div>
     </div>
     <button class="quick" id="quick" disabled>Caricamento…</button>
@@ -106,7 +106,7 @@ header h1{font-size:clamp(26px,6vw,36px);font-weight:700}
   <div class="status" id="status" role="status"></div>
   <div id="ready"></div>
   <div id="list"></div>
-  <button class="more" id="more">Mostra i sabati precedenti</button>
+  <button class="more" id="more">Mostra i giorni precedenti</button>
 </main>
 
 <style>
@@ -171,7 +171,7 @@ const manager=()=>conn.role!=='lei';
 
 /* ---------- storage: one JSON file in the private repo ---------- */
 const FILE='dati.json';
-const empty=()=>({v:1,presenze:{},conti:{},conferme:{},config:{rates:[{dal:'2000-01-01',importo:35}],aiutante:'',pagatore:'',assistita:'',telefono:''}});
+const empty=()=>({v:1,presenze:{},conti:{},conferme:{},config:{rates:[{dal:'2000-01-01',importo:21}],aiutante:'',pagatore:'',assistita:'',telefono:''}});
 let data=lsGet(CACHE)?.data||empty(), sha=lsGet(CACHE)?.sha||null, loaded=false, netErr='';
 const api=p=>`https://api.github.com/repos/${conn.owner}/${conn.repo}/contents/${p}`;
 const H=()=>({Authorization:'Bearer '+conn.token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'});
@@ -221,36 +221,37 @@ const NTFY_DEFAULT='sabati-eac16532b14b';
 const ntfyTopic=()=>String(data.config.ntfy||NTFY_DEFAULT).trim();
 function notify(text,tags){
   // only what Luisa does from her phone is announced; never blocks the app
-  try{fetch('https://ntfy.sh/'+encodeURIComponent(ntfyTopic()),{method:'POST',body:text,headers:{Title:'SABATI',Tags:tags||'calendar'}}).catch(()=>{})}catch(e){}
+  try{fetch('https://ntfy.sh/'+encodeURIComponent(ntfyTopic()),{method:'POST',body:text,headers:{Title:'PRESENZE',Tags:tags||'calendar'}}).catch(()=>{})}catch(e){}
 }
 
 /* ---------- money ---------- */
-const rates=()=>{const r=(data.config.rates||[]).filter(x=>typeof x.importo==='number'&&typeof x.dal==='string').sort((a,b)=>a.dal<b.dal?-1:1);return r.length?r:[{dal:'2000-01-01',importo:35}]};
+const rates=()=>{const r=(data.config.rates||[]).filter(x=>typeof x.importo==='number'&&typeof x.dal==='string').sort((a,b)=>a.dal<b.dal?-1:1);return r.length?r:[{dal:'2000-01-01',importo:21}]};
 const rateAt=k=>{const r=rates();let v=r[0].importo;for(const x of r)if(x.dal<=k)v=x.importo;return v};
 const currentRate=()=>rateAt(iso(today()));
 const amount=k=>data.conti[k]?.importo??rateAt(k);
 const came=k=>!!data.presenze[k];
 // a day is paid only when Luisa has confirmed it from her app
 const paid=k=>came(k)&&!!data.conti[k]?.pagato&&!!data.conti[k]?.conferma;
-const herName=()=>(data.config.aiutante||'').trim().split(/\s+/)[0]||'lei';
+// first name(s): 'Maria Grazia Avitabile' -> 'Maria Grazia'
+const herName=()=>{const w=(data.config.aiutante||'').trim().split(/\s+/).filter(Boolean);return w.length>2?w.slice(0,-1).join(' '):(w[0]||'lei')};
 
-let weeksBack=10, filter='all', lastUndo=null, toastT=0;
+let weeksBack=4, filter='all', lastUndo=null, toastT=0;
 const today=()=>{const t=new Date();t.setHours(0,0,0,0);return t};
-const lastSat=()=>{const t=today();t.setDate(t.getDate()-((t.getDay()+1)%7));return t};
-const nextSat=()=>{const t=lastSat();t.setDate(t.getDate()+7);return t};
-
+// working days: Monday to Friday
+const isWork=d=>d.getDay()>=1&&d.getDay()<=5;
+const lastWork=()=>{const t=today();while(!isWork(t))t.setDate(t.getDate()-1);return t};
 function dates(){
-  const set=new Set(), d=nextSat();
-  if(manager())for(let i=0;i<=weeksBack;i++){set.add(iso(d));d.setDate(d.getDate()-7)}
-  else{const t=today();for(let i=0;i<=6;i++){const x=lastSat();x.setDate(x.getDate()-7*i);if(x>=new Date(t.getFullYear(),t.getMonth()-1,1))set.add(iso(x))}}
+  const set=new Set(), t=today();
+  const from=manager()?new Date(t.getFullYear(),t.getMonth(),t.getDate()-weeksBack*7):new Date(t.getFullYear(),t.getMonth()-1,1);
+  for(const d=new Date(t);d>=from;d.setDate(d.getDate()-1))if(isWork(d))set.add(iso(d));
   Object.keys(data.presenze).forEach(k=>set.add(k));
   return [...set].sort().reverse();
 }
 
 /* ---------- months: paid once a month, confirmed by her signature ---------- */
-const lastSatOf=ym=>{const[y,m]=ym.split('-').map(Number);const d=new Date(y,m,0);d.setDate(d.getDate()-((d.getDay()+1)%7));return iso(d)};
+const lastWorkOf=ym=>{const[y,m]=ym.split('-').map(Number);const d=new Date(y,m,0);while(!isWork(d))d.setDate(d.getDate()-1);return iso(d)};
 const monthDays=ym=>Object.keys(data.presenze).filter(k=>k.startsWith(ym)).sort();
-const closed=ym=>iso(today())>=lastSatOf(ym);
+const closed=ym=>iso(today())>=lastWorkOf(ym);
 const monthSum=ks=>ks.reduce((s,k)=>s+amount(k),0);
 // closed months with days not yet confirmed, oldest first
 const pendingMonths=()=>[...new Set(Object.keys(data.presenze).map(k=>k.slice(0,7)))].sort().filter(m=>closed(m)&&monthDays(m).some(k=>!paid(k)));
@@ -258,7 +259,7 @@ const monthName=ym=>{const d=parse(ym+'-01');return `${MESI[d.getMonth()]} ${d.g
 const waNumber=()=>{let n=String(data.config.telefono||'').replace(/\D/g,'');if(n.startsWith('00'))n=n.slice(2);if(n.length===10&&n.startsWith('3'))n='39'+n;return n};
 const waReminder=ms=>{const names=ms.map(m=>MESI[+m.slice(5)-1]);
   const mesi=names.length>1?names.slice(0,-1).join(', ')+' e '+names[names.length-1]:names[0];
-  const txt=`Ciao ${herName()==='lei'?'Luisa':herName()}, quando puoi, apri l'app SABATI e conferma il pagamento di ${mesi}. Grazie`;
+  const txt=`Ciao${herName()==='lei'?'':' '+herName()}, quando puoi, apri l'app PRESENZE e conferma il pagamento di ${mesi}. Grazie`;
   return `https://wa.me/${waNumber()}?text=${encodeURIComponent(txt)}`};
 function monthState(ym){
   const ks=monthDays(ym);if(!ks.length)return '';
@@ -278,8 +279,8 @@ function render(){
   const cur=closed(ym)?[]:monthDays(ym).filter(k=>!paid(k));
   const tot=ks.filter(paid).reduce((s,k)=>s+amount(k),0);
   const nM=ks.filter(k=>k.startsWith(ym)).length;
-  document.title=M?'SABATI':'I miei sabati';
-  $('title').textContent=M?'SABATI':'I miei sabati';
+  document.title=M?'PRESENZE':'Le mie presenze';
+  $('title').textContent=M?'PRESENZE':'Le mie presenze';
   $('due').previousElementSibling.textContent=pm.length?pm.map(m=>MESI[+m.slice(5)-1].toUpperCase()).join(', '):(M?'Da pagare':'Da ricevere');
   $('due').textContent=eur(due);$('due').classList.toggle('zero',!due);
   $('dueNote').textContent=cur.length?`${cap(MESI[now.getMonth()])} finora: ${eur(monthSum(cur))} (mese in corso)`:'';
@@ -291,10 +292,10 @@ function render(){
 
   // quick button: casa marks the last Saturday, she marks today
   const q=$('quick');
-  const qk=M?iso(lastSat()):t, qd=parse(qk), lab=`${qd.getDate()} ${MESI[qd.getMonth()]}`;
+  const qk=M?iso(lastWork()):t, qd=parse(qk), lab=`${GG[qd.getDay()]} ${qd.getDate()} ${MESI[qd.getMonth()]}`;
   if(!loaded&&!ks.length){q.disabled=true;q.textContent='Caricamento…'}
-  else if(came(qk)){q.disabled=true;q.textContent=qk===t?'✓ Oggi segnato':`✓ Sabato ${lab} segnato`}
-  else{q.disabled=false;q.textContent=M?(qk===t?'È venuta oggi':`È venuta sabato ${lab}`)+' · '+eur(rateAt(qk)):'Sono venuta oggi · '+eur(rateAt(qk))}
+  else if(came(qk)){q.disabled=true;q.textContent=qk===t?'✓ Oggi segnato':`✓ ${cap(lab)} segnato`}
+  else{q.disabled=false;q.textContent=M?(qk===t?'È venuta oggi':`È venuta ${lab}`)+' · '+eur(rateAt(qk)):'Sono venuta oggi · '+eur(rateAt(qk))}
 
   let list=dates();
   if(filter==='due')list=list.filter(k=>came(k)&&!paid(k));
@@ -312,7 +313,7 @@ function render(){
         const vDis=fut||pd;
         const payEl=c?`<span class="pill paid ro${pd?' on':''}">${pd?'✓ Pagato':'Da pagare'}</span>`:`<span class="pill paid ro" style="visibility:hidden">–</span>`;
         return `<div class="row${fut?' future':''}" data-k="${k}">
-          <button class="day" data-a="edit"><b>${sat?'Sabato':cap(GG[d.getDay()])} ${d.getDate()}</b>${extra.length?`<i>${extra.join(' · ')}</i>`:''}</button>
+          <button class="day" data-a="edit"><b>${cap(GG[d.getDay()])} ${d.getDate()}</b>${extra.length?`<i>${extra.join(' · ')}</i>`:''}</button>
           <button class="pill${c?' on':''}" data-a="v" aria-pressed="${c}" ${vDis?'disabled':''}>${c?(M?'✓ Venuta':'✓ Venuta'):(M?'Venuta?':'Venuta?')}</button>
           ${payEl}
         </div>`}).join('')+`</section>`;
@@ -364,7 +365,7 @@ $('list').addEventListener('click',e=>{
   const k=b.closest('.row').dataset.k;
   if(b.dataset.a==='edit')openEdit(k);else toggle(k,b.dataset.a);
 });
-$('quick').onclick=()=>{const k=manager()?iso(lastSat()):iso(today());if(!came(k))toggle(k,'v')};
+$('quick').onclick=()=>{const k=manager()?iso(lastWork()):iso(today());if(!came(k))toggle(k,'v')};
 $('fAll').onclick=()=>setFilter('all');$('fDue').onclick=()=>setFilter('due');
 function setFilter(f){filter=f;$('fAll').setAttribute('aria-pressed',f==='all');$('fDue').setAttribute('aria-pressed',f==='due');render()}
 $('more').onclick=()=>{weeksBack+=12;render()};
@@ -399,11 +400,11 @@ function openEdit(k){
 $('addDay').onclick=()=>{
   open(`<h2>Un altro giorno</h2>
     <label for="aDate">Data</label><input id="aDate" type="date" value="${iso(today())}" max="${iso(today())}">
-    <p class="hint">Per un giorno diverso dal sabato, o uno passato dimenticato.</p>
+    <p class="hint">Per un giorno passato dimenticato, o un sabato o una domenica in più.</p>
     <div class="acts"><button class="sec" id="aCancel">Chiudi</button><button class="pri" id="aOk">Segna come venuta</button></div>`);
   $('aCancel').onclick=close;
   $('aOk').onclick=()=>{const v=$('aDate').value;if(!v||v>iso(today()))return;close();
-    weeksBack=Math.max(weeksBack,Math.ceil((nextSat()-parse(v))/(7*864e5))+1);
+    weeksBack=Math.max(weeksBack,Math.ceil((today()-parse(v))/(7*864e5))+1);
     if(!came(v))toggle(v,'v');else render()};
 };
 
@@ -419,8 +420,8 @@ const canPasskey=()=>!!(window.PublicKeyCredential&&navigator.credentials&&windo
 
 async function registerPhone(){
   const cred=await navigator.credentials.create({publicKey:{
-    rp:{name:'SABATI',id:location.hostname},
-    user:{id:crypto.getRandomValues(new Uint8Array(16)),name:(data.config.aiutante||'Luisa')+' – SABATI',displayName:data.config.aiutante||'Luisa'},
+    rp:{name:'PRESENZE',id:location.hostname},
+    user:{id:crypto.getRandomValues(new Uint8Array(16)),name:(data.config.aiutante||'Collaboratrice')+' – PRESENZE',displayName:data.config.aiutante||'Collaboratrice'},
     challenge:crypto.getRandomValues(new Uint8Array(32)),
     pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],
     authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required',residentKey:'preferred'},
@@ -573,7 +574,7 @@ $('openSet').onclick=()=>{
   if(!manager())return;
   const c=data.config, link=location.origin+location.pathname+'#lei='+encodeURIComponent(conn.token);
   open(`<h2>Impostazioni</h2>
-    <label for="sRate">Compenso per ogni sabato (€)</label><input id="sRate" type="number" inputmode="decimal" min="0" step="0.5" value="${currentRate()}">
+    <label for="sRate">Compenso per ogni giorno (€)</label><input id="sRate" type="number" inputmode="decimal" min="0" step="0.5" value="${currentRate()}">
     <p class="hint">Se lo cambi vale da oggi in poi; i giorni passati tengono il compenso di allora.</p>
     <label for="sAiu">Nome di chi viene ad aiutare</label><input id="sAiu" autocomplete="off">
     <label for="sPag">Chi paga</label><input id="sPag" autocomplete="off">
@@ -586,19 +587,34 @@ $('openSet').onclick=()=>{
     <div class="acts"><button class="sec" id="sNtfyTest">Manda una notifica di prova</button></div>
     <label>Link per il suo telefono</label>
     <p class="hint" style="margin-top:0">Mandalo solo a lei: aperto una volta, collega la sua app. Contiene la chiave.</p>
-    <div class="acts"><button class="sec" id="sLink">Copia il link</button><a class="sec" id="sWa" style="flex:1;border-radius:14px;font-weight:600;display:flex;align-items:center;justify-content:center;min-height:44px;color:inherit;text-decoration:none" href="https://wa.me/?text=${encodeURIComponent('Ecco la tua app per segnare i sabati. Aprila una volta e poi aggiungila alla schermata Home: '+link)}" target="_blank" rel="noopener">Invia su WhatsApp</a></div>
+    <div class="acts"><button class="sec" id="sLink">Copia il link</button><a class="sec" id="sWa" style="flex:1;border-radius:14px;font-weight:600;display:flex;align-items:center;justify-content:center;min-height:44px;color:inherit;text-decoration:none" href="https://wa.me/?text=${encodeURIComponent('Ecco la tua app per segnare le presenze. Aprila una volta e poi aggiungila alla schermata Home: '+link)}" target="_blank" rel="noopener">Invia su WhatsApp</a></div>
     <label>Codice QR da inquadrare</label>
     <p class="hint" style="margin-top:0">Si apre il codice sullo schermo: lo inquadri con la fotocamera dell'altro telefono e l'app si collega.</p>
     <div class="acts"><button class="sec" id="sQrLei">Per il suo telefono</button><button class="sec" id="sQrMe">Per un mio telefono</button></div>
+    <label>Nuova collaboratrice</label>
+    <p class="hint" style="margin-top:0">Cancella tutte le presenze, i pagamenti, le conferme, il nome, il numero e i telefoni registrati per l’impronta. Restano il compenso attuale, chi paga, la persona assistita e le notifiche.</p>
+    <div class="acts"><button class="sec danger" id="sReset">Cancella tutto e ricomincia</button></div>
     <label>Questo dispositivo</label>
     <div class="acts"><button class="sec danger" id="sOut">Scollega questo telefono</button></div>`);
   $('sAiu').value=c.aiutante;$('sPag').value=c.pagatore;$('sAss').value=c.assistita;$('sTel').value=c.telefono||'';
   $('sCancel').onclick=close;
   $('sLink').onclick=async()=>{try{await navigator.clipboard.writeText(link);$('sLink').textContent='Copiato ✓'}catch(e){$('sLink').textContent='Non riesco a copiare'}};
   $('sNtfyCopy').onclick=async()=>{try{await navigator.clipboard.writeText(ntfyTopic());$('sNtfyCopy').textContent='Copiato ✓'}catch(e){$('sNtfy').select()}};
-  $('sNtfyTest').onclick=()=>{notify('Prova: le notifiche di SABATI funzionano','bell');$('sNtfyTest').textContent='Inviata: controlla il telefono'};
+  $('sNtfyTest').onclick=()=>{notify('Prova: le notifiche di PRESENZE funzionano','bell');$('sNtfyTest').textContent='Inviata: controlla il telefono'};
   $('sQrLei').onclick=()=>showQr(link,'Per il suo telefono','Fallo inquadrare a lei con la fotocamera: si apre la sua versione, con il pulsante “Sono venuta oggi”.');
   $('sQrMe').onclick=()=>showQr(location.origin+location.pathname+'#casa='+encodeURIComponent(conn.token),'Per un tuo telefono','Inquadralo con la fotocamera del tuo telefono: si apre la tua versione completa, già collegata.');
+  $('sReset').onclick=()=>{
+    const n=Object.keys(data.presenze).length;
+    open(`<h2>Cancellare tutto?</h2>
+      <div class="warn">Verranno cancellati <b>${n} ${n===1?'giorno':'giorni'}</b> di presenza, tutti i pagamenti e le conferme, il nome e il numero di ${esc(data.config.aiutante||'chi aiuta')} e i telefoni registrati per l’impronta. Dall’app non si potrà tornare indietro.</div>
+      <div class="acts"><button class="sec" id="rNo">Annulla</button><button class="pri" id="rYes" style="background:#b3261e">Sì, cancella tutto</button></div>`);
+    $('rNo').onclick=close;
+    $('rYes').onclick=async()=>{
+      const r=currentRate();close();
+      const ok=await change(x=>{x.presenze={};x.conti={};x.conferme={};x.config.aiutante='';x.config.telefono='';x.config.passkeys=[];x.config.rates=[{dal:'2000-01-01',importo:r}]},'Nuova collaboratrice: dati cancellati','Tutto cancellato: si riparte da zero');
+      if(ok)try{localStorage.removeItem('sabati.passkey')}catch(e){}
+    };
+  };
   $('sOut').onclick=()=>{conn={...conn,token:''};lsSet(LS,conn);try{localStorage.removeItem(CACHE)}catch(e){};close();render()};
   $('sOk').onclick=()=>{
     const v=parseFloat(String($('sRate').value).replace(',','.'));if(!isFinite(v)||v<0)return;
