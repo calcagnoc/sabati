@@ -65,6 +65,9 @@ header h1{font-size:clamp(26px,6vw,36px);font-weight:700}
 .status{font-size:14px;color:var(--mute);padding:4px 0}
 .month{margin-top:18px}
 .month h2{font-size:20px;font-weight:600;display:flex;justify-content:space-between;align-items:baseline;padding-bottom:6px;border-bottom:2px solid var(--line)}
+.mhead{width:100%;background:none;color:inherit;text-align:left;padding:14px 4px;cursor:pointer;min-height:56px}
+.mhead .chev{display:inline-block;transition:transform .2s;margin-right:6px;color:var(--mute)}
+.mhead.open .chev{transform:rotate(90deg)}
 .month h2 span{font:500 14px Inter,sans-serif;color:var(--mute);display:flex;align-items:center;gap:6px}
 .rc{min-height:36px;border-radius:999px;padding:0 12px;background:var(--card);color:var(--ink);font:600 14px Inter,sans-serif}
 .ready{margin-top:16px;background:var(--card);border-left:6px solid var(--or);border-radius:14px;padding:12px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
@@ -245,7 +248,7 @@ const paid=k=>came(k)&&!!data.conti[k]?.pagato&&!!data.conti[k]?.conferma;
 // first name(s): 'Maria Grazia Avitabile' -> 'Maria Grazia'
 const herName=()=>{const w=(data.config.aiutante||'').trim().split(/\s+/).filter(Boolean);return w.length>2?w.slice(0,-1).join(' '):(w[0]||'lei')};
 
-let justMarked='', weeksBack=4, filter='all', lastUndo=null, toastT=0;
+const openM=new Set(); let justMarked='', weeksBack=4, filter='all', lastUndo=null, toastT=0;
 const today=()=>{const t=new Date();t.setHours(0,0,0,0);return t};
 // working days: Monday to Friday
 const isWork=d=>d.getDay()>=1&&d.getDay()<=5;
@@ -333,8 +336,9 @@ function render(){
     const sum=gk.filter(came).reduce((s,k)=>s+amount(k),0);
     const any=ks.some(k=>k.startsWith(g));
     const allPaid=any&&monthDays(g).every(paid);
-    return `<section class="month"><h2>${cap(MESI[d0.getMonth()])} ${d0.getFullYear()}<span>${sum?eur(sum):''}${any?` · ${monthState(g)}`:''}${allPaid?`<button class="rc" data-rc="${g}">Ricevuta</button>`:''}</span></h2>`+
-      gk.map(k=>{
+    const op=openM.has(g)||filter==='due';
+    return `<section class="month"><h2 class="mhead${op?' open':''}" data-m="${g}" role="button" aria-expanded="${op}"><b><span class="chev">›</span>${cap(MESI[d0.getMonth()])} ${d0.getFullYear()}</b><span>${sum?eur(sum):''}${any?` · ${monthState(g)}`:''}${allPaid?`<button class="rc" data-rc="${g}">Ricevuta</button>`:''}</span></h2>`+
+      (op?gk:[]).map(k=>{
         const p=data.presenze[k], d=parse(k), fut=k>t, sat=d.getDay()===6, c=came(k), pd=paid(k);
         const by=c?(p.da==='lei'?(M?`segnato da ${esc(herName())}`:'segnato da te'):(M?'':'segnato dalla famiglia')):'';
         const extra=[p?.nota?esc(p.nota):'',by,c&&data.conti[k]?.importo!=null?eur(data.conti[k].importo):''].filter(Boolean);
@@ -391,6 +395,7 @@ document.addEventListener('click',e=>{
   const c=e.target.closest('[data-cf]');if(c){e.stopPropagation();openConf(c.dataset.cf)}
 },true);
 $('list').addEventListener('click',e=>{
+  const h=e.target.closest('[data-m]');if(h&&!e.target.closest('[data-rc]')){const g=h.dataset.m;openM.has(g)?openM.delete(g):openM.add(g);render();return}
   const b=e.target.closest('button');if(!b||b.disabled||b.dataset.rc)return;
   const row=b.closest('.row');if(!row)return;const k=row.dataset.k;
   if(b.dataset.a==='edit')openEdit(k);else toggle(k,b.dataset.a);
