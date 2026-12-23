@@ -71,6 +71,16 @@ header h1{font-size:clamp(26px,6vw,36px);font-weight:700}
 .ready p{margin:0;flex:1 1 200px}
 .ready a.wa{background:#1f9e55;color:#fff;border-radius:12px;padding:0 16px;font-weight:600;min-height:44px;display:inline-flex;align-items:center;text-decoration:none}
 .ready button{background:var(--or);color:#fff;border-radius:12px;padding:0 16px;font-weight:600}
+.okcard{margin-top:18px;background:var(--card);border-radius:18px;padding:22px 18px;text-align:center}
+.okcard .big{font-size:44px;line-height:1;color:#1f9e55}
+.okcard p{margin:10px 0 16px;font-size:18px}
+.okcard .pri,.leibtn{width:100%;min-height:52px;border-radius:14px;font:600 18px Inter,sans-serif}
+.leibtn{margin-top:18px;background:var(--card);color:var(--ink);border:2px solid var(--line)}
+.okcard .undo{margin-top:10px;width:100%;min-height:52px;border-radius:14px;font:600 18px Inter,sans-serif;background:var(--bg);color:var(--ink);border:2px solid var(--line)}
+.rmonth{margin:18px 0 6px;font-size:19px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.rmonth span{font-size:14px;color:var(--mute);font-weight:500}
+.rday{display:flex;justify-content:space-between;padding:10px 2px;border-bottom:1px solid var(--line)}
+.rtot{display:flex;justify-content:space-between;padding:12px 2px;font-weight:700}
 .doc{background:#fff;color:#111;border-radius:6px;padding:20px 18px;font:15px/1.5 Georgia,serif;box-shadow:0 1px 6px #0003;max-height:52vh;overflow:auto}
 .doc h3{font:700 19px Outfit,sans-serif;margin:0 0 12px;text-align:center}
 .doc table{width:100%;border-collapse:collapse;margin:10px 0}
@@ -235,7 +245,7 @@ const paid=k=>came(k)&&!!data.conti[k]?.pagato&&!!data.conti[k]?.conferma;
 // first name(s): 'Maria Grazia Avitabile' -> 'Maria Grazia'
 const herName=()=>{const w=(data.config.aiutante||'').trim().split(/\s+/).filter(Boolean);return w.length>2?w.slice(0,-1).join(' '):(w[0]||'lei')};
 
-let weeksBack=4, filter='all', lastUndo=null, toastT=0;
+let justMarked='', weeksBack=4, filter='all', lastUndo=null, toastT=0;
 const today=()=>{const t=new Date();t.setHours(0,0,0,0);return t};
 // working days: Monday to Friday
 const isWork=d=>d.getDay()>=1&&d.getDay()<=5;
@@ -289,15 +299,32 @@ function render(){
   $('sMonth').textContent=nM;$('sMonthL').textContent=(nM===1?'presenza':'presenze')+' a '+MESI[now.getMonth()];
   $('sYear').textContent=ks.filter(k=>k.startsWith(y)).length;$('sYearL').textContent=(ks.filter(k=>k.startsWith(y)).length===1?'presenza':'presenze')+' nel '+y;
   $('sPaid').textContent=eur(tot);
-  $('role').textContent=busy?'Salvataggio…':netErr?netErr:!loaded?'Collegamento…':M?'':'Quando ricevi i soldi del mese, confermalo qui con l’impronta.';
+  $('role').textContent=busy?'Salvataggio…':netErr?netErr:!loaded?'Collegamento…':'';
 
   // quick button: casa marks the last Saturday, she marks today
   const q=$('quick');
   const qk=M?iso(lastWork()):t, qd=parse(qk), lab=`${GG[qd.getDay()]} ${qd.getDate()} ${MESI[qd.getMonth()]}`;
   if(!loaded&&!ks.length){q.disabled=true;q.textContent='Caricamento…'}
   else if(came(qk)){q.disabled=true;q.textContent=qk===t?'✓ Oggi segnato':`✓ ${cap(lab)} segnato`}
-  else{q.disabled=false;q.textContent=M?(qk===t?'È venuta oggi':`È venuta ${lab}`)+' · '+eur(rateAt(qk)):'Sono venuta oggi · '+eur(rateAt(qk))}
+  else{q.disabled=false;q.textContent=M?(qk===t?'È venuta oggi':`È venuta ${lab}`)+' · '+eur(rateAt(qk)):`Sono venuta oggi · ${cap(GG[qd.getDay()])} ${qd.getDate()} · ${eur(rateAt(qk))}`}
 
+  // her app: no list of days, only the receipts of the months already paid
+  document.querySelector('.bar').style.display=M?'':'none';
+  if(!M){
+    if(justMarked&&came(justMarked)){
+      const jd=parse(justMarked);
+      $('list').innerHTML=`<div class="okcard"><div class="big">✓</div><p><b>Segnato: ${GG[jd.getDay()]} ${jd.getDate()} ${MESI[jd.getMonth()]}</b><br>${eur(amount(justMarked))}</p>
+        <button class="pri" id="okBtn">Ok</button>${paid(justMarked)?'':'<button class="undo" id="okUndo">Ho sbagliato, annulla</button>'}</div>
+        <button class="leibtn" id="riepBtn">Vedi riepilogo</button>`;
+      $('okBtn').onclick=()=>{justMarked='';render();openRiep()};
+      $('riepBtn').onclick=openRiep;
+      if($('okUndo'))$('okUndo').onclick=()=>{const k=justMarked;justMarked='';if(came(k)&&!paid(k))toggle(k,'v');else render()};
+    }else{
+      justMarked='';
+      $('list').innerHTML=`<button class="leibtn" id="riepBtn">Vedi riepilogo</button>`;
+      $('riepBtn').onclick=openRiep;
+    }
+  }else{
   let list=dates();
   if(filter==='due')list=list.filter(k=>came(k)&&!paid(k));
   const groups={};list.forEach(k=>{(groups[k.slice(0,7)]??=[]).push(k)});
@@ -319,6 +346,7 @@ function render(){
           ${payEl}
         </div>`}).join('')+`</section>`;
   }).join('')||`<p class="empty">${filter==='due'?'Niente da pagare: siete in pari.':'Nessun giorno segnato.'}</p>`;
+  }
   $('more').style.display=filter==='due'||!M||(data.config.inizio&&new Date(today().getTime()-weeksBack*7*864e5)<=parse(data.config.inizio))?'none':'';
   $('openSet').style.display=M?'':'none';
 
@@ -326,11 +354,12 @@ function render(){
   const lastConf=Object.values(data.conferme).sort((a,b)=>a.at<b.at?1:-1)[0];
   let ban='';
   if(pm.length){const m=pm[0],un=monthDays(m).filter(k=>!paid(k));
-    ban=!M?`<div class="ready"><p><b>Hai ricevuto ${eur(monthSum(un))} per ${monthName(m)}?</b> Confermalo con l’impronta.</p><button id="confBtn" data-m="${m}">Conferma</button></div>`
+    ban=!M?`<div class="ready"><p><b>Hai un pagamento da confermare:</b> ${eur(monthSum(un))} per ${monthName(m)}.</p><button id="riepGo">Vai</button></div>`
           :`<div class="ready"><p><b>${cap(monthName(m))}: ${eur(monthSum(un))} da pagare.</b> ${esc(herName())} lo conferma dalla sua app.${pm.length>1?` Ci sono anche altri ${pm.length-1} mesi in attesa.`:''}</p><a class="wa" href="${waReminder(pm)}" target="_blank" rel="noopener">Ricordaglielo su WhatsApp</a></div>`}
   else if(M&&lastConf)ban=`<div class="ready"><p><b>Ultima conferma:</b> ${eur(lastConf.importo)}, il ${when(lastConf.at)}.</p><button data-cf="${esc(lastConf.id)}">Vedi</button></div>`;
   $('ready').innerHTML=ban;
   if($('confBtn'))$('confBtn').onclick=()=>openConfirm($('confBtn').dataset.m);
+  if($('riepGo'))$('riepGo').onclick=openRiep;
 }
 
 function toast(text,undo){
@@ -346,13 +375,13 @@ function toggle(k,what){
   if(what==='v'){
     const prev=data.presenze[k];
     if(prev){
-      if(paid(k))return;
-      change(x=>{delete x.presenze[k];if(x.conti[k]&&!x.conti[k].importo)delete x.conti[k]},`Tolto ${k}`,`Tolto ${lab}`,()=>change(x=>{x.presenze[k]=prev},`Rimesso ${k}`))
-        .then(ok=>{if(ok&&!manager())notify(`${herName()} ha tolto la presenza di ${dayLabel(k).toLowerCase()}`,'x')});
+      if(paid(k))return Promise.resolve(false);
+      return change(x=>{delete x.presenze[k];if(x.conti[k]&&!x.conti[k].importo)delete x.conti[k]},`Tolto ${k}`,`Tolto ${lab}`,()=>change(x=>{x.presenze[k]=prev},`Rimesso ${k}`))
+        .then(ok=>{if(ok&&!manager())notify(`${herName()} ha tolto la presenza di ${dayLabel(k).toLowerCase()}`,'x');return ok});
     }else{
       const v={data:k,nota:'',da:manager()?'casa':'lei',at:stamp()};
-      change(x=>{x.presenze[k]=v},`Presenza ${k}`,`Segnato ${lab}: ${eur(rateAt(k))}`,()=>change(x=>{delete x.presenze[k]},`Tolto ${k}`))
-        .then(ok=>{if(ok&&!manager())notify(`${herName()}: presente ${dayLabel(k).toLowerCase()}`,'white_check_mark')});
+      return change(x=>{x.presenze[k]=v},`Presenza ${k}`,`Segnato ${lab}: ${eur(rateAt(k))}`,()=>change(x=>{delete x.presenze[k]},`Tolto ${k}`))
+        .then(ok=>{if(ok&&!manager())notify(`${herName()}: presente ${dayLabel(k).toLowerCase()}`,'white_check_mark');return ok});
     }
   }
 }
@@ -363,10 +392,26 @@ document.addEventListener('click',e=>{
 },true);
 $('list').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b||b.disabled||b.dataset.rc)return;
-  const k=b.closest('.row').dataset.k;
+  const row=b.closest('.row');if(!row)return;const k=row.dataset.k;
   if(b.dataset.a==='edit')openEdit(k);else toggle(k,b.dataset.a);
 });
-$('quick').onclick=()=>{const k=manager()?iso(lastWork()):iso(today());if(!came(k))toggle(k,'v')};
+$('quick').onclick=()=>{const k=manager()?iso(lastWork()):iso(today());if(came(k))return;
+  if(!manager()){justMarked=k;toggle(k,'v').then(ok=>{$('toast').classList.remove('show');if(!ok)justMarked='';render()})}else toggle(k,'v')};
+// her summary: days she came and the running total, month by month; the payment is confirmed here
+function openRiep(){
+  const ms=[...new Set(Object.keys(data.presenze).map(k=>k.slice(0,7)))].sort().reverse();
+  const pm=pendingMonths();
+  open(`<h2>Riepilogo</h2>`+(ms.length?ms.map(g=>{
+    const ks=monthDays(g), tot=monthSum(ks), allPaid=ks.every(paid), pend=pm.includes(g);
+    return `<div class="rmonth"><b>${cap(monthName(g))}</b><span>${allPaid?'✓ pagato':pend?'da confermare':'in corso'}</span></div>`+
+      (pend?`<div class="ready" style="margin:6px 0 8px"><p><b>Hai ricevuto ${eur(monthSum(ks.filter(k=>!paid(k))))}?</b> Confermalo con l’impronta.</p><button data-conf="${g}">Conferma</button></div>`:'')+
+      ks.map(k=>`<div class="rday"><span>${dayLabel(k)}</span><span>${eur(amount(k))}</span></div>`).join('')+
+      `<div class="rtot"><span>${allPaid||pend?'Totale':'Totale finora'}</span><span>${eur(tot)}</span></div>`+
+      (allPaid?`<div class="acts" style="margin:0 0 8px"><button class="sec" data-rc="${g}">Ricevuta</button></div>`:'');
+  }).join(''):'<p class="empty">Nessuna presenza ancora.</p>')+`<div class="acts"><button class="pri" id="rBack">Indietro</button></div>`);
+  $('rBack').onclick=close;
+  panel.querySelectorAll('[data-conf]').forEach(b=>b.onclick=()=>openConfirm(b.dataset.conf));
+}
 $('fAll').onclick=()=>setFilter('all');$('fDue').onclick=()=>setFilter('due');
 function setFilter(f){filter=f;$('fAll').setAttribute('aria-pressed',f==='all');$('fDue').setAttribute('aria-pressed',f==='due');render()}
 $('more').onclick=()=>{weeksBack+=12;render()};
