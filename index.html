@@ -243,7 +243,8 @@ const lastWork=()=>{const t=today();while(!isWork(t))t.setDate(t.getDate()-1);re
 function dates(){
   const set=new Set(), t=today();
   const from=manager()?new Date(t.getFullYear(),t.getMonth(),t.getDate()-weeksBack*7):new Date(t.getFullYear(),t.getMonth()-1,1);
-  for(const d=new Date(t);d>=from;d.setDate(d.getDate()-1))if(isWork(d))set.add(iso(d));
+  const start=data.config.inizio||'';
+  for(const d=new Date(t);d>=from;d.setDate(d.getDate()-1))if(isWork(d)&&iso(d)>=start)set.add(iso(d));
   Object.keys(data.presenze).forEach(k=>set.add(k));
   return [...set].sort().reverse();
 }
@@ -318,7 +319,7 @@ function render(){
           ${payEl}
         </div>`}).join('')+`</section>`;
   }).join('')||`<p class="empty">${filter==='due'?'Niente da pagare: siete in pari.':'Nessun giorno segnato.'}</p>`;
-  $('more').style.display=filter==='due'||!M?'none':'';
+  $('more').style.display=filter==='due'||!M||(data.config.inizio&&new Date(today().getTime()-weeksBack*7*864e5)<=parse(data.config.inizio))?'none':'';
   $('openSet').style.display=M?'':'none';
 
   // banner: she confirms the oldest finished month; casa sees what waits for her signature
@@ -577,6 +578,8 @@ $('openSet').onclick=()=>{
     <label for="sRate">Compenso per ogni giorno (€)</label><input id="sRate" type="number" inputmode="decimal" min="0" step="0.5" value="${currentRate()}">
     <p class="hint">Se lo cambi vale da oggi in poi; i giorni passati tengono il compenso di allora.</p>
     <label for="sAiu">Nome di chi viene ad aiutare</label><input id="sAiu" autocomplete="off">
+    <label for="sIni">Ha iniziato il</label><input id="sIni" type="date">
+    <p class="hint">I giorni prima di questa data non compaiono nell’elenco.</p>
     <label for="sPag">Chi paga</label><input id="sPag" autocomplete="off">
     <label for="sAss">Persona assistita</label><input id="sAss" autocomplete="off">
     <label for="sTel">Suo numero WhatsApp (per i promemoria)</label><input id="sTel" type="tel" inputmode="tel" autocomplete="off" placeholder="Es. 333 1234567">
@@ -596,7 +599,7 @@ $('openSet').onclick=()=>{
     <div class="acts"><button class="sec danger" id="sReset">Cancella tutto e ricomincia</button></div>
     <label>Questo dispositivo</label>
     <div class="acts"><button class="sec danger" id="sOut">Scollega questo telefono</button></div>`);
-  $('sAiu').value=c.aiutante;$('sPag').value=c.pagatore;$('sAss').value=c.assistita;$('sTel').value=c.telefono||'';
+  $('sAiu').value=c.aiutante;$('sPag').value=c.pagatore;$('sAss').value=c.assistita;$('sTel').value=c.telefono||'';$('sIni').value=c.inizio||'';
   $('sCancel').onclick=close;
   $('sLink').onclick=async()=>{try{await navigator.clipboard.writeText(link);$('sLink').textContent='Copiato ✓'}catch(e){$('sLink').textContent='Non riesco a copiare'}};
   $('sNtfyCopy').onclick=async()=>{try{await navigator.clipboard.writeText(ntfyTopic());$('sNtfyCopy').textContent='Copiato ✓'}catch(e){$('sNtfy').select()}};
@@ -611,14 +614,14 @@ $('openSet').onclick=()=>{
     $('rNo').onclick=close;
     $('rYes').onclick=async()=>{
       const r=currentRate();close();
-      const ok=await change(x=>{x.presenze={};x.conti={};x.conferme={};x.config.aiutante='';x.config.telefono='';x.config.passkeys=[];x.config.rates=[{dal:'2000-01-01',importo:r}]},'Nuova collaboratrice: dati cancellati','Tutto cancellato: si riparte da zero');
+      const ok=await change(x=>{x.presenze={};x.conti={};x.conferme={};x.config.aiutante='';x.config.telefono='';x.config.inizio=iso(today());x.config.passkeys=[];x.config.rates=[{dal:'2000-01-01',importo:r}]},'Nuova collaboratrice: dati cancellati','Tutto cancellato: si riparte da zero');
       if(ok)try{localStorage.removeItem('sabati.passkey')}catch(e){}
     };
   };
   $('sOut').onclick=()=>{conn={...conn,token:''};lsSet(LS,conn);try{localStorage.removeItem(CACHE)}catch(e){};close();render()};
   $('sOk').onclick=()=>{
     const v=parseFloat(String($('sRate').value).replace(',','.'));if(!isFinite(v)||v<0)return;
-    const n={aiutante:$('sAiu').value.trim(),pagatore:$('sPag').value.trim(),assistita:$('sAss').value.trim(),telefono:$('sTel').value.trim()};close();
+    const n={aiutante:$('sAiu').value.trim(),pagatore:$('sPag').value.trim(),assistita:$('sAss').value.trim(),telefono:$('sTel').value.trim(),inizio:$('sIni').value||''};close();
     change(x=>{const t=iso(today());if(v!==rateAt(t)){x.config.rates=rates().filter(r=>r.dal<t).concat([{dal:t,importo:v}])}Object.assign(x.config,n)},'Impostazioni','Impostazioni salvate');
   };
 };
