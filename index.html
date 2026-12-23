@@ -339,7 +339,7 @@ function render(){
     const any=ks.some(k=>k.startsWith(g));
     const allPaid=any&&monthDays(g).every(paid);
     const op=openM.has(g)||filter==='due';
-    return `<section class="month"><h2 class="mhead${op?' open':''}" data-m="${g}" role="button" aria-expanded="${op}"><b><span class="chev">›</span>${cap(MESI[d0.getMonth()])} ${d0.getFullYear()}</b><span>${sum?eur(sum):''}${any?` · ${monthState(g)}`:''}${allPaid?`<button class="rc" data-rc="${g}">Quietanza</button>`:''}</span></h2>`+
+    return `<section class="month"><h2 class="mhead${op?' open':''}" data-m="${g}" role="button" aria-expanded="${op}"><b><span class="chev">›</span>${cap(MESI[d0.getMonth()])} ${d0.getFullYear()}</b><span>${sum?eur(sum):''}${any?` · ${monthState(g)}`:''}${allPaid?`<button class="rc" data-rc="${g}">Dichiarazione</button>`:''}</span></h2>`+
       (op?gk:[]).map(k=>{
         const p=data.presenze[k], d=parse(k), fut=k>t, sat=d.getDay()===6, c=came(k), pd=paid(k);
         const by=c?(p.da==='lei'?(M?`segnato da ${esc(herName())}`:'segnato da te'):(M?'':'segnato dalla famiglia')):'';
@@ -513,14 +513,14 @@ async function verifyConf(c){
 }
 
 // the text she signs: payment received for that month, nothing else due for that month
-function declText(ym,tot){
+function declText(ym,tot,n){
   const c=data.config, d=parse(ym+'-01'), mese=`${MESI[d.getMonth()]} ${d.getFullYear()}`;
-  return `Io sottoscritta ${c.aiutante||'…'} dichiaro di aver ricevuto${c.pagatore?' da '+c.pagatore:''} la somma di ${eur(tot)} quale compenso per l’assistenza prestata${c.assistita?' a '+c.assistita:''} nel mese di ${mese}, nei giorni sopra indicati. Con questo pagamento dichiaro di essere stata interamente pagata per il mese di ${mese} e di non avere null’altro a pretendere per tale periodo.`;
+  return `Io sottoscritta ${c.aiutante||'…'} dichiaro di aver ricevuto${c.pagatore?' da '+c.pagatore:''} la somma di ${eur(tot)} per ${n===1?'il giorno':'i '+n+' giorni'} di assistenza prestat${n===1?'o':'i'}${c.assistita?' a '+c.assistita:''} nel mese di ${mese}, elencat${n===1?'o':'i'} sopra. Per ${n===1?'tale giorno':'tali giorni'} il compenso concordato mi è stato interamente pagato.`;
 }
 function openConfirm(ym){
   const ks=monthDays(ym).filter(k=>!paid(k));
   if(!ks.length||!closed(ym))return;
-  const tot=monthSum(ks), decl=declText(ym,tot);
+  const tot=monthSum(ks), decl=declText(ym,tot,ks.length);
   open(`<h2>Pagamento di ${monthName(ym)}</h2>
     <div class="mlist">${ks.map(k=>`<label style="cursor:default"><span>${dayLabel(k)}<small>${eur(amount(k))}${data.presenze[k].nota?' · '+esc(data.presenze[k].nota):''}</small></span></label>`).join('')}</div>
     <p style="font-weight:600;margin:14px 0 4px">Totale: ${eur(tot)}</p>
@@ -547,10 +547,10 @@ function openConfirm(ym){
     const conf={id:'c'+Date.now(),mese:ym,at:stamp(),importo:tot,giorni:ks.map(k=>({data:k,importo:amount(k)})),nome:data.config.aiutante||'',pagatore:data.config.pagatore||'',metodo:'firma',dichiarazione:decl,firma:sc.toDataURL('image/png')};
     conf.hash=b64u(await sha256(JSON.stringify([conf.mese,conf.importo,conf.giorni,conf.at,conf.dichiarazione,conf.firma])));
     msg.textContent='Salvataggio…';
-    const ok=await change(x=>{x.conferme[conf.id]=conf;ks.forEach(k=>{x.conti[k]={...(x.conti[k]||{}),data:k,pagato:true,conferma:conf.id}})},`Quietanza firmata ${monthName(ym)}: ${eur(tot)}`);
+    const ok=await change(x=>{x.conferme[conf.id]=conf;ks.forEach(k=>{x.conti[k]={...(x.conti[k]||{}),data:k,pagato:true,conferma:conf.id}})},`Dichiarazione firmata ${monthName(ym)}: ${eur(tot)}`);
     if(!ok){btn.disabled=false;msg.textContent=ERR;return}
-    notify(`${herName()} ha firmato la quietanza: ${eur(tot)} per ${monthName(ym)}`,'moneybag');
-    open(`<h2>Grazie!</h2><div class="conf">Hai firmato la quietanza: hai ricevuto <b>${eur(tot)}</b> per ${monthName(ym)}. Firmato il ${when(conf.at)}.</div><div class="acts"><button class="pri" id="cDone">Chiudi</button></div>`);$('cDone').onclick=close;
+    notify(`${herName()} ha firmato la dichiarazione di pagamento: ${eur(tot)} per ${monthName(ym)}`,'moneybag');
+    open(`<h2>Grazie!</h2><div class="conf">Hai firmato la dichiarazione: hai ricevuto <b>${eur(tot)}</b> per ${monthName(ym)}. Firmato il ${when(conf.at)}.</div><div class="acts"><button class="pri" id="cDone">Chiudi</button></div>`);$('cDone').onclick=close;
   };
 }
 
@@ -563,7 +563,7 @@ function openMonth(ym){
   const tot=ks.reduce((s,k)=>s+amount(k),0), pk=ks.filter(paid), cs=confsFor(ym);
   open(`<h2>${cap(mese)}</h2>
     <div class="doc">
-      <h3>${cs.some(c=>c.metodo==='firma')?'Quietanza di pagamento':'Ricevuta di pagamento'}</h3>
+      <h3>${cs.some(c=>c.metodo==='firma')?'Dichiarazione di avvenuto pagamento':'Ricevuta di pagamento'}</h3>
       <p>${esc(data.config.aiutante||'La collaboratrice')} ha prestato aiuto${data.config.assistita?` a <b>${esc(data.config.assistita)}</b>`:''} nei seguenti giorni:</p>
       <table>${ks.map(k=>`<tr><td>${dayLabel(k)}</td><td>${eur(amount(k))} · ${paid(k)?(data.conti[k]?.conferma?'confermato':'pagato'):'da pagare'}</td></tr>`).join('')}<tr class="tot"><td>Totale</td><td>${eur(tot)}</td></tr></table>
       ${cs.map(c=>c.metodo==='impronta'
@@ -591,7 +591,7 @@ async function makePdf(ym){
   const ks=Object.keys(data.presenze).filter(k=>k.startsWith(ym)).sort(), tot=ks.reduce((s,k)=>s+amount(k),0), cs=confsFor(ym);
   const doc=new window.jspdf.jsPDF({unit:'mm',format:'a4'});
   const W=210,L=25,R=W-25;let y=30;
-  doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text(cs.some(x=>x.metodo==='firma')?'Quietanza di pagamento':'Ricevuta di pagamento',W/2,y,{align:'center'});y+=8;
+  doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text(cs.some(x=>x.metodo==='firma')?'Dichiarazione di avvenuto pagamento':'Ricevuta di pagamento',W/2,y,{align:'center'});y+=8;
   doc.setFont('helvetica','normal');doc.setFontSize(11);doc.setTextColor(90);doc.text(cap(mese),W/2,y,{align:'center'});doc.setTextColor(0);y+=14;
   doc.setFontSize(12);
   const c=data.config;
@@ -617,11 +617,11 @@ async function makePdf(ym){
     doc.text(`Firmato il ${when(cf.at)}`,L,y);y+=4;
     try{if(cf.firma&&cf.firma.startsWith('data:image/png')){doc.addImage(cf.firma,'PNG',L,y,80,32);y+=33}}catch(e){}
     doc.line(L,y,L+80,y);doc.setFontSize(10);doc.text(cf.nome||c.aiutante||'',L,y+5);
-    doc.setFontSize(8);doc.setTextColor(110);doc.text('Firma elettronica semplice apposta sul telefono (art. 20 CAD) · codice '+cf.id+(cf.hash?' · controllo '+cf.hash.slice(0,12):''),L,y+11);doc.setTextColor(0);doc.setFontSize(12);y+=20;
+    doc.setFontSize(8);doc.setTextColor(110);doc.text(doc.splitTextToSize('Documento firmato con firma elettronica semplice, apposta a mano sul display del telefono il '+when(cf.at)+'. Codice di controllo del contenuto: '+(cf.hash||cf.id)+'.',R-L),L,y+11);doc.setTextColor(0);doc.setFontSize(12);y+=24;
   }
   if(!cs.length){doc.setTextColor(110);doc.text('Nessuna conferma registrata per questo mese.',L,y);doc.setTextColor(0)}
   const blob=doc.output('blob'), url=URL.createObjectURL(blob), a=document.createElement('a');
-  a.href=url;a.download=`${cs.some(x=>x.metodo==='firma')?'Quietanza':'Ricevuta'} ${mese}.pdf`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
+  a.href=url;a.download=`${cs.some(x=>x.metodo==='firma')?'Dichiarazione di pagamento':'Ricevuta'} ${mese}.pdf`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
   msg.textContent='PDF scaricato.';
 }
 
