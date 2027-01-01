@@ -39,6 +39,7 @@ header h1{font-size:clamp(26px,6vw,36px);font-weight:700}
 .stats span{font-size:13px;opacity:.85}
 .quick{margin-top:18px;width:100%;background:var(--or);color:#fff;border-radius:16px;padding:14px 16px;font-weight:600;font-size:17px;display:flex;justify-content:center;gap:8px}
 .role{margin:10px 0 0;font-size:14px;opacity:.9}
+.quick.no{margin-top:10px;background:transparent;color:var(--skyink);border:2px solid color-mix(in srgb,var(--skyink) 45%,transparent)}
 .quick[disabled]{background:color-mix(in srgb,var(--skyink) 18%,transparent);color:var(--skyink);cursor:default}
 </style>
 <header>
@@ -51,6 +52,7 @@ header h1{font-size:clamp(26px,6vw,36px);font-weight:700}
       <div><b id="sPaid">€ 0</b><span>pagati in tutto</span></div>
     </div>
     <button class="quick" id="quick" disabled>Caricamento…</button>
+    <button class="quick no" id="quickNo" style="display:none"></button>
     <p class="role" id="role"></p>
   </div>
 </header>
@@ -245,6 +247,9 @@ const rateAt=k=>{const r=rates();let v=r[0].importo;for(const x of r)if(x.dal<=k
 const currentRate=()=>rateAt(iso(today()));
 const amount=k=>data.conti[k]?.importo??rateAt(k);
 const came=k=>!!data.presenze[k];
+// days the family marked as "did not come"; kept in config so older copies of the app preserve them
+const absent=k=>!came(k)&&!!(data.config.assenze||{})[k];
+const dropAbs=(x,k)=>{if(x.config.assenze)delete x.config.assenze[k]};
 // a day is paid only when Luisa has confirmed it from her app
 const paid=k=>came(k)&&!!data.conti[k]?.pagato&&!!data.conti[k]?.conferma;
 // first name(s): 'Maria Grazia Avitabile' -> 'Maria Grazia'
@@ -265,12 +270,15 @@ function dates(){
 }
 
 /* ---------- months: paid once a month, confirmed by her signature ---------- */
-const lastWorkOf=ym=>{const[y,m]=ym.split('-').map(Number);const d=new Date(y,m,0);while(!isWork(d))d.setDate(d.getDate()-1);return iso(d)};
 const monthDays=ym=>Object.keys(data.presenze).filter(k=>k.startsWith(ym)).sort();
-const closed=ym=>iso(today())>=lastWorkOf(ym);
+// a month is closed only when the family closes it; until then she cannot sign
+const closed=ym=>!!(data.config.chiusi||{})[ym];
 const monthSum=ks=>ks.reduce((s,k)=>s+amount(k),0);
 // closed months with days not yet confirmed, oldest first
 const pendingMonths=()=>[...new Set(Object.keys(data.presenze).map(k=>k.slice(0,7)))].sort().filter(m=>closed(m)&&monthDays(m).some(k=>!paid(k)));
+// months with days to pay that the family has not closed yet, oldest first
+const openMonths=()=>[...new Set(Object.keys(data.presenze).map(k=>k.slice(0,7)))].sort().filter(m=>!closed(m)&&monthDays(m).some(k=>!paid(k)));
+const ended=ym=>ym<iso(today()).slice(0,7);
 const monthName=ym=>{const d=parse(ym+'-01');return `${MESI[d.getMonth()]} ${d.getFullYear()}`};
 const waNumber=()=>{let n=String(data.config.telefono||'').replace(/\D/g,'');if(n.startsWith('00'))n=n.slice(2);if(n.length===10&&n.startsWith('3'))n='39'+n;return n};
 const waReminder=ms=>{const names=ms.map(m=>MESI[+m.slice(5)-1]);
@@ -281,7 +289,7 @@ function monthState(ym){
   const ks=monthDays(ym);if(!ks.length)return '';
   const un=ks.filter(k=>!paid(k));
   if(!un.length){const c=confsFor(ym).slice(-1)[0];return c?`✓ confermato il ${new Date(c.at).getDate()}/${new Date(c.at).getMonth()+1}`:'✓ pagato'}
-  return closed(ym)?'da pagare':'in corso';
+  return closed(ym)?'da pagare':ended(ym)?'da chiudere':'in corso';
 }
 
 /* ---------- render ---------- */
@@ -292,15 +300,15 @@ function render(){
   const ks=Object.keys(data.presenze);
   const pm=pendingMonths();
   const due=pm.reduce((s,m)=>s+monthSum(monthDays(m).filter(k=>!paid(k))),0);
-  const cur=closed(ym)?[]:monthDays(ym).filter(k=>!paid(k));
+  const om=openMonths(), unpaid=m=>monthDays(m).filter(k=>!paid(k));
   const tot=ks.filter(paid).reduce((s,k)=>s+amount(k),0);
   const nM=ks.filter(k=>k.startsWith(ym)).length;
   document.title=M?'PRESENZE':'Le mie presenze';
   $('title').textContent=M?'PRESENZE':'Le mie presenze';
   $('due').previousElementSibling.textContent=pm.length?pm.map(m=>MESI[+m.slice(5)-1].toUpperCase()).join(', '):(M?'Da pagare':'Da ricevere');
   $('due').textContent=eur(due);$('due').classList.toggle('zero',!due);
-  $('dueNote').textContent=cur.length?`${cap(MESI[now.getMonth()])} finora: ${eur(monthSum(cur))} (mese in corso)`:'';
-  $('dueNote').style.display=cur.length?'block':'none';
+  $('dueNote').textContent=om.map(m=>ended(m)?`${cap(MESI[+m.slice(5)-1])}: ${eur(monthSum(unpaid(m)))} (${M?'da chiudere':'non ancora chiuso'})`:`${cap(MESI[+m.slice(5)-1])} finora: ${eur(monthSum(unpaid(m)))} (mese in corso)`).join(' · ');
+  $('dueNote').style.display=om.length?'block':'none';
   $('sMonth').textContent=nM;$('sMonthL').textContent=(nM===1?'presenza':'presenze')+' a '+MESI[now.getMonth()];
   $('sYear').textContent=ks.filter(k=>k.startsWith(y)).length;$('sYearL').textContent=(ks.filter(k=>k.startsWith(y)).length===1?'presenza':'presenze')+' nel '+y;
   $('sPaid').textContent=eur(tot);
@@ -312,6 +320,11 @@ function render(){
   if(!loaded&&!ks.length){q.disabled=true;q.textContent='Caricamento…'}
   else if(came(qk)){q.disabled=true;q.textContent=qk===t?'✓ Oggi segnato':`✓ ${cap(lab)} segnato`}
   else{q.disabled=false;q.textContent=M?(qk===t?'È venuta oggi':`È venuta ${lab}`)+' · '+eur(rateAt(qk)):`Sono venuta oggi · ${cap(GG[qd.getDay()])} ${qd.getDate()} · ${eur(rateAt(qk))}`}
+
+  // family only: mark that she did not come
+  const qn=$('quickNo'), qa=absent(qk);
+  qn.style.display=M&&(loaded||ks.length)&&!came(qk)?'':'none';
+  qn.textContent=qa?`✕ ${qk===t?'Oggi':cap(lab)}: non venuta · Annulla`:`Non è venuta ${qk===t?'oggi':lab}`;
 
   // her app: no list of days, only the receipts of the months already paid
   document.querySelector('.bar').style.display=M?'':'none';
@@ -326,7 +339,7 @@ function render(){
       if($('okUndo'))$('okUndo').onclick=()=>{const k=justMarked;justMarked='';if(came(k)&&!paid(k))toggle(k,'v');else render()};
     }else{
       justMarked='';
-      $('list').innerHTML=`<button class="leibtn" id="riepBtn">Vedi riepilogo</button>`;
+      $('list').innerHTML=(absent(t)?`<p class="empty" style="padding-bottom:0">Oggi risulta: <b>non venuta</b> (segnato dalla famiglia).</p>`:'')+`<button class="leibtn" id="riepBtn">Vedi riepilogo</button>`;
       $('riepBtn').onclick=openRiep;
     }
   }else{
@@ -344,11 +357,11 @@ function render(){
         const p=data.presenze[k], d=parse(k), fut=k>t, sat=d.getDay()===6, c=came(k), pd=paid(k);
         const by=c?(p.da==='lei'?(M?`segnato da ${esc(herName())}`:'segnato da te'):(M?'':'segnato dalla famiglia')):'';
         const extra=[p?.nota?esc(p.nota):'',by,c&&data.conti[k]?.importo!=null?eur(data.conti[k].importo):''].filter(Boolean);
-        const vDis=fut||pd;
-        const payEl=c?`<span class="pill paid ro${pd?' on':''}">${pd?'✓ Pagato':'Da pagare'}</span>`:`<span class="pill paid ro" style="visibility:hidden">–</span>`;
+        const vDis=fut||pd, ab=absent(k);
+        const payEl=c?`<span class="pill paid ro${pd?' on':''}">${pd?'✓ Pagato':'Da pagare'}</span>`:`<span class="pill paid ro" style="visibility:hidden${ab?';display:none':''}">–</span>`;
         return `<div class="row${fut?' future':''}" data-k="${k}">
           <button class="day" data-a="edit"><b>${cap(GG[d.getDay()])} ${d.getDate()}</b>${extra.length?`<i>${extra.join(' · ')}</i>`:''}</button>
-          <button class="pill${c?' on':''}" data-a="v" aria-pressed="${c}" ${vDis?'disabled':''}>${c?(M?'✓ Venuta':'✓ Venuta'):(M?'Venuta?':'Venuta?')}</button>
+          <button class="pill${c?' on':''}" data-a="${ab?'abs':'v'}" aria-pressed="${c}" ${vDis?'disabled':''}>${ab?'✕ Non venuta':c?(M?'✓ Venuta':'✓ Venuta'):(M?'Venuta?':'Venuta?')}</button>
           ${payEl}
         </div>`}).join('')+`</section>`;
   }).join('')||`<p class="empty">${filter==='due'?'Niente da pagare: siete in pari.':'Nessun giorno segnato.'}</p>`;
@@ -363,7 +376,14 @@ function render(){
     ban=!M?`<div class="ready"><p><b>Hai un pagamento da confermare:</b> ${eur(monthSum(un))} per ${monthName(m)}.</p><button id="riepGo">Vai</button></div>`
           :`<div class="ready"><p><b>${cap(monthName(m))}: ${eur(monthSum(un))} da pagare.</b> ${esc(herName())} lo conferma dalla sua app.${pm.length>1?` Ci sono anche altri ${pm.length-1} mesi in attesa.`:''}</p><a class="wa" href="${waReminder(pm)}" target="_blank" rel="noopener">Ricordaglielo su WhatsApp</a></div>`}
   else if(M&&lastConf)ban=`<div class="ready"><p><b>Ultima conferma:</b> ${eur(lastConf.importo)}, il ${when(lastConf.at)}.</p><button data-cf="${esc(lastConf.id)}">Vedi</button></div>`;
+  // only the family closes a month: that is what lets her sign
+  if(M){
+    ban+=pm.map(m=>`<div class="ready"><p>Hai chiuso ${monthName(m)}: ora può firmare.</p><button data-reopen="${m}">Riapri il mese</button></div>`).join('');
+    ban=om.map(m=>`<div class="ready"><p><b>${cap(monthName(m))} ${ended(m)?'è da chiudere':'è in corso'}.</b> ${esc(cap(herName()))} può firmare solo dopo che lo chiudi tu.</p><button data-close="${m}">Chiudi il mese</button></div>`).join('')+ban;
+  }
   $('ready').innerHTML=ban;
+  document.querySelectorAll('#ready [data-close]').forEach(b=>b.onclick=()=>openClose(b.dataset.close));
+  document.querySelectorAll('#ready [data-reopen]').forEach(b=>b.onclick=()=>{const m=b.dataset.reopen;change(x=>{if(x.config.chiusi)delete x.config.chiusi[m]},`Riaperto ${m}`,`${cap(monthName(m))} riaperto`)});
   if($('confBtn'))$('confBtn').onclick=()=>openConfirm($('confBtn').dataset.m);
   if($('riepGo'))$('riepGo').onclick=openRiep;
 }
@@ -376,8 +396,25 @@ $('undo').onclick=()=>{$('toast').classList.remove('show');const u=lastUndo;last
 
 /* ---------- actions ---------- */
 const stamp=()=>new Date().toISOString();
+function openClose(ym){
+  const ks=monthDays(ym).filter(k=>!paid(k));if(!ks.length)return;
+  open(`<h2>Chiudere ${monthName(ym)}?</h2>
+    <p class="hint" style="margin-top:0">Controlla giorni e importi: dopo la firma non si possono più cambiare.</p>
+    ${ks.map(k=>`<div class="rday"><span>${dayLabel(k)}</span><span>${eur(amount(k))}</span></div>`).join('')}
+    <div class="rtot"><span>Totale (${ks.length} ${ks.length===1?'giorno':'giorni'})</span><span>${eur(monthSum(ks))}</span></div>
+    <div class="acts"><button class="sec" id="xNo">Annulla</button><button class="pri" id="xYes">Chiudi il mese</button></div>`);
+  $('xNo').onclick=close;
+  $('xYes').onclick=()=>{close();change(x=>{x.config.chiusi={...(x.config.chiusi||{}),[ym]:true}},`Chiuso ${ym}`,`${cap(monthName(ym))} chiuso: ora può firmare`)};
+}
+
 function toggle(k,what){
   const d=parse(k), lab=`${d.getDate()} ${MESI[d.getMonth()]}`;
+  if(what==='abs'){
+    if(!manager()||came(k))return Promise.resolve(false);
+    const set=x=>{if(x.presenze[k])return false;x.config.assenze={...(x.config.assenze||{}),[k]:stamp()}}, del=x=>dropAbs(x,k);
+    return absent(k)?change(del,`Tolta assenza ${k}`,`${cap(lab)}: assenza tolta`,()=>change(set,`Assenza ${k}`))
+      :change(set,`Assenza ${k}`,`Segnato ${lab}: non venuta`,()=>change(del,`Tolta assenza ${k}`));
+  }
   if(what==='v'){
     const prev=data.presenze[k];
     if(prev){
@@ -386,7 +423,7 @@ function toggle(k,what){
         .then(ok=>{if(ok&&!manager())notify(`${herName()} ha tolto la presenza di ${dayLabel(k).toLowerCase()}`,'x');return ok});
     }else{
       const v={data:k,nota:'',da:manager()?'casa':'lei',at:stamp()};
-      return change(x=>{x.presenze[k]=v},`Presenza ${k}`,`Segnato ${lab}: ${eur(rateAt(k))}`,()=>change(x=>{delete x.presenze[k]},`Tolto ${k}`))
+      return change(x=>{x.presenze[k]=v;dropAbs(x,k)},`Presenza ${k}`,`Segnato ${lab}: ${eur(rateAt(k))}`,()=>change(x=>{delete x.presenze[k]},`Tolto ${k}`))
         .then(ok=>{if(ok&&!manager())notify(`${herName()}: presente ${dayLabel(k).toLowerCase()}`,'white_check_mark');return ok});
     }
   }
@@ -402,6 +439,7 @@ $('list').addEventListener('click',e=>{
   const row=b.closest('.row');if(!row)return;const k=row.dataset.k;
   if(b.dataset.a==='edit')openEdit(k);else toggle(k,b.dataset.a);
 });
+$('quickNo').onclick=()=>toggle(iso(lastWork()),'abs');
 $('quick').onclick=()=>{const k=manager()?iso(lastWork()):iso(today());if(came(k))return;
   if(!manager()){justMarked=k;toggle(k,'v').then(ok=>{$('toast').classList.remove('show');if(!ok)justMarked='';render()})}else toggle(k,'v')};
 // her summary: days she came and the running total, month by month; the payment is confirmed here
@@ -410,7 +448,7 @@ function openRiep(){
   const pm=pendingMonths();
   open(`<h2>Riepilogo</h2>`+(ms.length?ms.map(g=>{
     const ks=monthDays(g), tot=monthSum(ks), allPaid=ks.every(paid), pend=pm.includes(g);
-    return `<div class="rmonth"><b>${cap(monthName(g))}</b><span>${allPaid?'✓ pagato':pend?'da confermare':'in corso'}</span></div>`+
+    return `<div class="rmonth"><b>${cap(monthName(g))}</b><span>${allPaid?'✓ pagato':pend?'da confermare':ended(g)?'non ancora chiuso':'in corso'}</span></div>`+
       (pend?`<div class="ready" style="margin:6px 0 8px"><p><b>Hai ricevuto ${eur(monthSum(ks.filter(k=>!paid(k))))}?</b> Confermalo con la tua firma.</p><button data-conf="${g}">Conferma</button></div>`:'')+
       ks.map(k=>`<div class="rday"><span>${dayLabel(k)}</span><span>${eur(amount(k))}</span></div>`).join('')+
       `<div class="rtot"><span>${allPaid||pend?'Totale':'Totale finora'}</span><span>${eur(tot)}</span></div>`;
@@ -431,12 +469,12 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
 function openEdit(k){
   const p=data.presenze[k], d=parse(k), M=manager();
   open(`<h2>${cap(GG[d.getDay()])} ${d.getDate()} ${MESI[d.getMonth()]} ${d.getFullYear()}</h2>
-    ${p?'':`<p class="hint">Questo giorno non è segnato. Per scrivere una nota, segnalo prima come “venuta”.</p>`}
+    ${p?'':`<p class="hint">${absent(k)?'Segnata come non venuta.':'Questo giorno non è segnato.'} Per scrivere una nota, segnalo prima come “venuta”.</p>${M?`<div class="acts"><button class="sec" id="eAbs">${absent(k)?'Togli l’assenza':'Non è venuta'}</button></div>`:''}`}
     ${p?`<label for="eNota">Nota</label><textarea id="eNota" placeholder="Es. solo la mattina"></textarea>`:''}
     ${p&&M?`<label for="eImp">Importo per questo giorno (€)</label><input id="eImp" type="number" inputmode="decimal" min="0" step="0.5"><p class="hint">Compenso normale per questa data: ${eur(rateAt(k))}.</p>`:''}
     ${p&&!M?`<p class="hint">Importo: ${eur(amount(k))}${paid(k)?' · pagato':''}</p>`:''}
     <div class="acts"><button class="sec" id="eCancel">Chiudi</button>${p?'<button class="pri" id="eSave">Salva</button>':''}</div>`);
-  $('eCancel').onclick=close;if(!p)return;
+  $('eCancel').onclick=close;if($('eAbs'))$('eAbs').onclick=()=>{close();toggle(k,'abs')};if(!p)return;
   $('eNota').value=p.nota||'';if($('eImp'))$('eImp').value=amount(k);
   $('eSave').onclick=()=>{
     const nota=$('eNota').value.trim().slice(0,300);
@@ -669,7 +707,7 @@ $('openSet').onclick=()=>{
     $('rNo').onclick=close;
     $('rYes').onclick=async()=>{
       const r=currentRate();close();
-      const ok=await change(x=>{x.presenze={};x.conti={};x.conferme={};x.config.aiutante='';x.config.telefono='';x.config.inizio=iso(today());x.config.passkeys=[];x.config.rates=[{dal:'2000-01-01',importo:r}]},'Nuova collaboratrice: dati cancellati','Tutto cancellato: si riparte da zero');
+      const ok=await change(x=>{x.presenze={};x.conti={};x.conferme={};x.config.aiutante='';x.config.telefono='';x.config.inizio=iso(today());x.config.passkeys=[];x.config.chiusi={};x.config.assenze={};x.config.rates=[{dal:'2000-01-01',importo:r}]},'Nuova collaboratrice: dati cancellati','Tutto cancellato: si riparte da zero');
       if(ok)try{localStorage.removeItem('sabati.passkey')}catch(e){}
     };
   };
