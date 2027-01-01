@@ -33,9 +33,9 @@ header h1{font-size:clamp(26px,6vw,36px);font-weight:700}
 .due small{display:block;font-size:15px;font-weight:500;opacity:.85}
 .due .num{font-size:clamp(48px,14vw,72px);font-weight:700}
 .due .num.zero{opacity:.7}
-.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px}
+.stats{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.35fr);gap:8px;margin-top:16px}
 .stats div{background:color-mix(in srgb,var(--skyink) 10%,transparent);border-radius:14px;padding:10px 12px}
-.stats b{display:block;font:600 22px Outfit,sans-serif}
+.stats b{display:block;font:600 clamp(17px,5.4vw,22px)/1.3 Outfit,sans-serif;white-space:nowrap}
 .stats span{font-size:13px;opacity:.85}
 .quick{margin-top:18px;width:100%;background:var(--or);color:#fff;border-radius:16px;padding:14px 16px;font-weight:600;font-size:17px;display:flex;justify-content:center;gap:8px}
 .role{margin:10px 0 0;font-size:14px;opacity:.9}
@@ -68,6 +68,10 @@ header h1{font-size:clamp(26px,6vw,36px);font-weight:700}
 .month{margin-top:18px}
 .month h2{font-size:20px;font-weight:600;display:flex;justify-content:space-between;align-items:baseline;padding-bottom:6px;border-bottom:2px solid var(--line)}
 .mhead{width:100%;background:none;color:inherit;text-align:left;padding:14px 4px;cursor:pointer;min-height:56px}
+.month .mhead{flex-wrap:wrap;gap:4px 10px;align-items:center}
+.mhead>b{white-space:nowrap}
+.mhead.haspdf>span{flex:1 0 100%;justify-content:space-between}
+.mhead .rc{flex:none;white-space:nowrap;min-height:44px;padding:0 16px}
 .mhead .chev{display:inline-block;transition:transform .2s;margin-right:6px;color:var(--mute)}
 .mhead.open .chev{transform:rotate(90deg)}
 .month h2 span{font:500 14px Inter,sans-serif;color:var(--mute);display:flex;align-items:center;gap:6px}
@@ -352,7 +356,7 @@ function render(){
     const any=ks.some(k=>k.startsWith(g));
     const allPaid=any&&monthDays(g).every(paid);
     const op=openM.has(g)||filter==='due';
-    return `<section class="month"><h2 class="mhead${op?' open':''}" data-m="${g}" role="button" aria-expanded="${op}"><b><span class="chev">›</span>${cap(MESI[d0.getMonth()])} ${d0.getFullYear()}</b><span>${sum?eur(sum):''}${any?` · ${monthState(g)}`:''}${allPaid?`<button class="rc" data-rc="${g}">Dichiarazione</button>`:''}</span></h2>`+
+    return `<section class="month"><h2 class="mhead${op?' open':''}${allPaid?' haspdf':''}" data-m="${g}" role="button" aria-expanded="${op}"><b><span class="chev">›</span>${cap(MESI[d0.getMonth()])} ${d0.getFullYear()}</b><span><span>${sum?eur(sum):''}${any?` · ${monthState(g)}`:''}</span>${allPaid?`<button class="rc" data-rc="${g}">Dichiarazione</button>`:''}</span></h2>`+
       (op?gk:[]).map(k=>{
         const p=data.presenze[k], d=parse(k), fut=k>t, sat=d.getDay()===6, c=came(k), pd=paid(k);
         const by=c?(p.da==='lei'?(M?`segnato da ${esc(herName())}`:'segnato da te'):(M?'':'segnato dalla famiglia')):'';
