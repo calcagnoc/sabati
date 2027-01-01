@@ -147,6 +147,19 @@ header h1{font-size:clamp(26px,6vw,36px);font-weight:700}
 .toast span{flex:1 1 auto;line-height:1.3;padding:8px 0}
 .toast button{flex:none;color:var(--or);font-weight:700;padding:0 14px;border-radius:10px;white-space:nowrap}
 </style>
+<style>
+.lock{position:fixed;inset:0;z-index:50;background:var(--sky);color:var(--skyink);display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}
+.lock.on{display:flex}
+.lock h1{font-size:34px}.lock p{margin:0;max-width:320px}
+.lock .go{width:100%;max-width:340px;background:var(--or);color:#fff;border-radius:16px;padding:14px 16px;font-weight:600;font-size:17px;margin-top:8px}
+.lock .out{text-decoration:underline;text-underline-offset:3px;font-weight:500}
+</style>
+<div class="lock" id="lock" role="dialog" aria-modal="true" aria-label="App bloccata">
+  <h1>PRESENZE</h1><p>App bloccata</p>
+  <button class="go" id="lkGo">Sblocca con l’impronta</button>
+  <p id="lkMsg" role="status"></p>
+  <button class="out" id="lkOut">Non riesco a entrare</button>
+</div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"><div class="panel" id="panel"></div></div>
 <div class="toast" id="toast" role="status"><span id="toastT"></span><button id="undo">Annulla</button></div>
 
@@ -694,6 +707,9 @@ $('openSet').onclick=()=>{
     <label>Nuova collaboratrice</label>
     <p class="hint" style="margin-top:0">Cancella tutte le presenze, i pagamenti, le conferme, il nome e il numero. Restano il compenso attuale, chi paga, la persona assistita e le notifiche.</p>
     <div class="acts"><button class="sec danger" id="sReset">Cancella tutto e ricomincia</button></div>
+    <label>Blocco con impronta</label>
+    <p class="hint" style="margin-top:0" id="sLockH"></p>
+    <div class="acts"><button class="sec" id="sLock"></button></div>
     <label>Questo dispositivo</label>
     <div class="acts"><button class="sec danger" id="sOut">Scollega questo telefono</button></div>`);
   $('sAiu').value=c.aiutante;$('sPag').value=c.pagatore;$('sAss').value=c.assistita;$('sTel').value=c.telefono||'';$('sIni').value=c.inizio||'';
@@ -715,7 +731,18 @@ $('openSet').onclick=()=>{
       if(ok)try{localStorage.removeItem('sabati.passkey')}catch(e){}
     };
   };
-  $('sOut').onclick=()=>{conn={...conn,token:''};lsSet(LS,conn);try{localStorage.removeItem(CACHE)}catch(e){};close();render()};
+  const lockUi=m=>{const on=!!lockId();$('sLock').textContent=on?'Disattiva il blocco':'Attiva il blocco';
+    $('sLockH').textContent=m||(on?'Attivo su questo telefono: l’app chiede l’impronta (o il PIN) quando la apri e dopo 2 minuti fuori dall’app.':'Chiede l’impronta (o il PIN del telefono) per aprire l’app. Vale solo su questo telefono, non su quello di chi aiuta.')};
+  lockUi();
+  $('sLock').onclick=async()=>{
+    if(lockId()){dropLock();lockUi('Blocco disattivato.');return}
+    if(!window.PublicKeyCredential){lockUi('Questo telefono non permette di usare l’impronta con l’app.');return}
+    const b=$('sLock');b.disabled=true;asking=true;
+    try{await enableLock();lockUi('Blocco attivato ✓ La prossima volta che apri l’app ti chiederà l’impronta.')}
+    catch(e){lockUi('Non attivato: l’impronta non è stata confermata, oppure il telefono non ha un blocco schermo.')}
+    b.disabled=false;asking=false;
+  };
+  $('sOut').onclick=()=>{dropLock();conn={...conn,token:''};lsSet(LS,conn);try{localStorage.removeItem(CACHE)}catch(e){};close();render()};
   $('sOk').onclick=()=>{
     const v=parseFloat(String($('sRate').value).replace(',','.'));if(!isFinite(v)||v<0)return;
     const n={aiutante:$('sAiu').value.trim(),pagatore:$('sPag').value.trim(),assistita:$('sAss').value.trim(),telefono:$('sTel').value.trim(),inizio:$('sIni').value||''};close();
@@ -732,6 +759,48 @@ function showQr(url,title,hint){
   if(!window.QRCode){$('qr').textContent='Il generatore di QR non è ancora pronto: riprova tra un attimo.';$('qr').style.color='#10223a';return}
   new window.QRCode($('qr'),{text:url,width:260,height:260,colorDark:'#10223a',colorLight:'#ffffff',correctLevel:window.QRCode.CorrectLevel.M});
 }
+
+/* ---------- fingerprint lock (family app, this phone only) ----------
+   A screen lock: it stops who picks up the unlocked phone. It does not encrypt the key stored here. */
+const LOCK='sabati.lock', RELOCK=120000;
+const lockId=()=>manager()&&conn.token?lsGet(LOCK)?.id:null;
+let locked=false, asking=false, hiddenAt=0;
+function setLocked(on){
+  locked=on;$('lock').classList.toggle('on',on);
+  document.querySelectorAll('header,#main,#sheet,#toast').forEach(e=>{e.inert=on});
+  if(on){$('lkMsg').textContent='';$('lkOut').textContent='Non riesco a entrare';$('lkOut').dataset.sure=''}
+}
+async function unlock(auto){
+  const id=lockId();if(!id){setLocked(false);return}
+  if(asking)return;asking=true;$('lkMsg').textContent='';
+  try{
+    await navigator.credentials.get({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),rpId:location.hostname,
+      allowCredentials:[{type:'public-key',id:unb64u(id),transports:['internal']}],userVerification:'required',timeout:60000}});
+    setLocked(false);
+  }catch(e){if(!auto)$('lkMsg').textContent='Non ti ho riconosciuto: riprova, oppure usa il PIN del telefono.'}
+  asking=false;
+}
+async function enableLock(){
+  const cred=await navigator.credentials.create({publicKey:{
+    rp:{name:'PRESENZE',id:location.hostname},
+    user:{id:crypto.getRandomValues(new Uint8Array(16)),name:'PRESENZE – famiglia',displayName:'PRESENZE – famiglia'},
+    challenge:crypto.getRandomValues(new Uint8Array(32)),
+    pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],
+    authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required',residentKey:'discouraged'},
+    timeout:90000,attestation:'none'}});
+  lsSet(LOCK,{id:cred.id,at:stamp()});
+  if(lsGet(LOCK)?.id!==cred.id)throw new Error('not stored');
+}
+const dropLock=()=>{try{localStorage.removeItem(LOCK)}catch(e){}};
+$('lkGo').onclick=()=>unlock(false);
+// way out if the fingerprint no longer works: unlink this phone, the data stay on GitHub
+$('lkOut').onclick=()=>{
+  const b=$('lkOut');
+  if(!b.dataset.sure){b.dataset.sure='1';b.textContent='Sì, scollega questo telefono';
+    $('lkMsg').textContent='Puoi scollegare questo telefono. Le presenze non si perdono, ma per rientrare servono il codice QR da un altro tuo dispositivo collegato oppure la chiave GitHub.';return}
+  dropLock();conn={...conn,token:''};lsSet(LS,conn);try{localStorage.removeItem(CACHE)}catch(e){}
+  location.reload();
+};
 
 /* ---------- first run ---------- */
 function showSetup(){
@@ -765,10 +834,15 @@ async function refresh(){
   try{await pull();netErr='';loaded=true}catch(e){netErr=e.message||'Non riesco a collegarmi a GitHub.';loaded=true}
   render();
 }
+if(lockId()){setLocked(true);unlock(true)}
 render();
 refresh();
 setInterval(()=>{if(document.visibilityState==='visible')refresh()},45000);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refresh()});
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState!=='visible'){hiddenAt=Date.now();return}
+  if(lockId()&&!locked&&!asking&&hiddenAt&&Date.now()-hiddenAt>RELOCK){setLocked(true);unlock(true)}
+  refresh();
+});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>
