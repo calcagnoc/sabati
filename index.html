@@ -46,6 +46,7 @@ header h1{font-size:clamp(26px,6vw,36px);font-weight:700}
 .who button{flex:1 1 auto;min-height:44px;border-radius:999px;padding:0 14px;font-weight:600;border:2px solid color-mix(in srgb,var(--skyink) 30%,transparent)}
 .who button[aria-pressed=true]{background:var(--bg);color:var(--ink);border-color:var(--bg)}
 .lv{display:flex;gap:10px}
+@media(max-width:620px){.who{gap:6px;flex-wrap:nowrap}.who button{flex:1 1 0;min-width:0;padding:6px 2px;border-radius:16px;font-size:clamp(12px,3.9vw,14px);letter-spacing:-.01em;line-height:1.25}.who span{display:block}}
 .today{margin-top:18px;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;background:color-mix(in srgb,var(--skyink) 10%,transparent);border-radius:14px;padding:4px 14px;font-weight:500}
 .today button{font-weight:600;text-decoration:underline;text-underline-offset:3px;flex:none}
 .quick small{display:block;font-size:15px;font-weight:500;margin-top:2px}
@@ -155,6 +156,7 @@ header h1{font-size:clamp(26px,6vw,36px);font-weight:700}
 .sheet.open{display:flex}
 .panel{background:var(--bg);width:100%;max-width:560px;border-radius:22px 22px 0 0;padding:22px 18px 26px;max-height:92vh;max-height:92dvh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 .panel h2{font-size:22px;font-weight:600;margin-bottom:14px}
+.ptop{position:sticky;top:-22px;z-index:2;background:var(--bg);display:flex;justify-content:space-between;align-items:center;gap:12px;margin:-22px -18px 0;padding:14px 18px 10px;border-bottom:1px solid var(--line)}.panel .ptop h2{margin:0}.ptop button{border-radius:12px;padding:0 16px;font-weight:600;min-height:44px}
 .panel label{display:block;font-weight:500;margin:12px 0 6px}
 .panel input,.panel textarea{width:100%;font:16px Inter,sans-serif;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:12px;padding:12px}
 .panel textarea{min-height:90px;resize:vertical}
@@ -311,6 +313,8 @@ const dropAbs=(x,k)=>{if(x.config.assenze)delete x.config.assenze[k]};
 const paid=k=>came(k)&&!!data.conti[k]?.pagato&&!!data.conti[k]?.conferma;
 // first name(s): 'Maria Grazia Avitabile' -> 'Maria Grazia'
 const shortName=n=>{const w=(n||'').trim().split(/\s+/).filter(Boolean);return w.length>2?w.slice(0,-1).join(' '):(w[0]||'lei')};
+// name and surname; on a phone the surname goes on its own line
+const fullName=n=>{const w=n.trim().split(/\s+/).filter(Boolean), l=w.length>1?w.pop():'';return `<span>${esc(w.join(' '))}</span>${l?` <span>${esc(l)}</span>`:''}`};
 const herName=()=>shortName(data.config.aiutante);
 
 const openM=new Set(); let justMarked='', weeksBack=4, filter='all', lastUndo=null, toastT=0;
@@ -441,7 +445,7 @@ function render(){
   $('dueNote').style.display=$('dueNote').textContent?'block':'none';
   const who=$('who');who.style.display=M&&people.length>1?'':'none';
   if(M&&people.length>1){
-    who.innerHTML=people.map(r=>{const n=r===conn.repo?data.config.aiutante:lsGet(cacheOf(r))?.data?.config?.aiutante;return `<button data-p="${r}" aria-pressed="${r===conn.repo}">${esc(n?shortName(n):'Da impostare')}</button>`}).join('');
+    who.innerHTML=people.map(r=>{const n=r===conn.repo?data.config.aiutante:lsGet(cacheOf(r))?.data?.config?.aiutante;return `<button data-p="${r}" aria-pressed="${r===conn.repo}">${n?fullName(n):'Da impostare'}</button>`}).join('');
     who.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>switchTo(b.dataset.p));
   }
   document.querySelector('.bar .seg').style.display=salaryOnly()?'none':'';
@@ -859,7 +863,7 @@ $('openSet').onclick=()=>{
   const herKey=several?((lsGet(KEYS)||{})[conn.repo]||''):conn.token;
   const link=location.origin+location.pathname+'#lei='+encodeURIComponent(herKey)+(n>1?'&a='+n:'');
   const wk=(id,sel)=>`<div class="wk">${[1,2,3,4,5,6,0].map(d=>`<label><input type="checkbox" data-${id}="${d}" ${sel.includes(d)?'checked':''}>${GG[d].slice(0,3)}</label>`).join('')}</div>`;
-  open(`<h2>Impostazioni</h2>
+  open(`<div class="ptop"><h2>Impostazioni</h2><button class="sec" id="sCancel">✕ Chiudi</button></div>
     <label for="sPaga">Come viene pagata</label><select id="sPaga"><option value="giorno">A giornata</option><option value="mese">Stipendio mensile</option></select>
     <div id="sMeseBox"><label for="sMens">Stipendio mensile (€)</label><input id="sMens" type="number" inputmode="decimal" min="0" step="0.5"></div>
     <label>Giorni in cui viene</label>${wk('g',baseDays())}
@@ -872,7 +876,7 @@ $('openSet').onclick=()=>{
     <label for="sPag">Chi paga</label><input id="sPag" autocomplete="off">
     <label for="sAss">Persona assistita</label><input id="sAss" autocomplete="off">
     <label for="sTel">Suo numero WhatsApp (per i promemoria)</label><input id="sTel" type="tel" inputmode="tel" autocomplete="off" placeholder="Es. 333 1234567">
-    <div class="acts"><button class="sec" id="sCancel">Chiudi</button><button class="pri" id="sOk">Salva</button></div>
+    <div class="acts"><button class="pri" id="sOk">Salva</button></div>
     <label>Notifiche sul tuo telefono</label>
     <p class="hint" style="margin-top:0">Installa l’app <b>ntfy</b> dal Play Store, tocca <b>+</b> e iscriviti a questo canale. Ti arriva una notifica quando ${esc(herName())} segna una presenza o conferma un pagamento.</p>
     <div class="key"><input id="sNtfy" readonly value="${esc(ntfyTopic())}"><button class="sec" id="sNtfyCopy" style="border-radius:12px;padding:0 14px">Copia</button></div>
