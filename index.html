@@ -42,6 +42,10 @@ header h1{font-size:clamp(26px,6vw,36px);font-weight:700}
 .stats select:focus-visible{outline:3px solid var(--or);outline-offset:2px}
 .quick{margin-top:18px;width:100%;background:var(--or);color:#fff;border-radius:16px;padding:14px 16px;font-weight:600;font-size:17px;display:flex;justify-content:center;gap:8px}
 .role{margin:10px 0 0;font-size:14px;opacity:.9}
+.who{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.who button{flex:1 1 auto;min-height:44px;border-radius:999px;padding:0 14px;font-weight:600;border:2px solid color-mix(in srgb,var(--skyink) 30%,transparent)}
+.who button[aria-pressed=true]{background:var(--bg);color:var(--ink);border-color:var(--bg)}
+.lv{display:flex;gap:10px}
 .today{margin-top:18px;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;background:color-mix(in srgb,var(--skyink) 10%,transparent);border-radius:14px;padding:4px 14px;font-weight:500}
 .today button{font-weight:600;text-decoration:underline;text-underline-offset:3px;flex:none}
 .quick small{display:block;font-size:15px;font-weight:500;margin-top:2px}
@@ -51,11 +55,13 @@ header h1{font-size:clamp(26px,6vw,36px);font-weight:700}
 <header>
   <div class="wrap">
     <div class="top"><h1 id="title">PRESENZE</h1><button class="gear" id="openSet" aria-label="Impostazioni">⚙</button></div>
+    <div class="who" id="who" role="group" aria-label="Persona" style="display:none"></div>
     <div class="due"><small>Ancora da pagare</small><div class="num" id="due">€ 0</div><small id="dueNote" style="margin-top:6px"></small></div>
     <div class="stats"><div><b id="sNum">0</b><span id="sNumL">presenze in totale</span></div><select id="sPer" aria-label="Vedi le presenze di un periodo"></select></div>
     <div class="today" id="todayL" style="display:none"></div>
     <button class="quick" id="quick" disabled>Caricamento…</button>
     <button class="quick no" id="quickNo" style="display:none"></button>
+    <div class="lv" id="lvBtns" style="display:none"><button class="quick no" id="lvF">Ferie</button><button class="quick no" id="lvM">Malattia</button></div>
     <p class="role" id="role"></p>
   </div>
 </header>
@@ -90,6 +96,9 @@ header h1{font-size:clamp(26px,6vw,36px);font-weight:700}
 .ready p{margin:0;flex:1 1 200px}
 .ready a.wa{background:#1f9e55;color:#fff;border-radius:12px;padding:0 16px;font-weight:600;min-height:44px;display:inline-flex;align-items:center;text-decoration:none}
 .ready button{background:var(--or);color:#fff;border-radius:12px;padding:0 16px;font-weight:600}
+.lcard{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;margin-top:10px;background:var(--card);border-radius:14px;padding:12px 14px;min-height:56px}
+.lcard b{display:block;font-weight:600}.lcard i{display:block;font-style:normal;font-size:14px;color:var(--mute);overflow-wrap:anywhere}.lcard u{flex:none;font-weight:600;text-underline-offset:3px}
+.lhead{font:600 20px Outfit,sans-serif;margin:22px 0 0}
 .okcard{margin-top:18px;background:var(--card);border-radius:18px;padding:22px 18px;text-align:center}
 .okcard .big{font-size:44px;line-height:1;color:#1f9e55}
 .okcard p{margin:10px 0 16px;font-size:18px}
@@ -107,6 +116,8 @@ header h1{font-size:clamp(26px,6vw,36px);font-weight:700}
 .doc tr.tot td{font-weight:700;border-bottom:0;border-top:2px solid #111}
 .doc .sig{display:flex;justify-content:space-between;gap:16px;margin-top:26px;flex-wrap:wrap}
 .doc .sig div{flex:1 1 140px;border-top:1px solid #111;padding-top:4px;font-size:13px;text-align:center}
+.wk{display:flex;gap:6px;flex-wrap:wrap}.panel .wk label{margin:0;display:flex;align-items:center;gap:6px;background:var(--card);border-radius:10px;padding:0 10px;min-height:44px}.panel .wk input{width:20px;height:20px;accent-color:var(--or)}
+.panel select{width:100%;font:16px Inter,sans-serif;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:12px;padding:12px}
 .warn{background:light-dark(#fff1e6,#3a2412);border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:12px}
 .row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 .row.future{opacity:.55}
@@ -205,19 +216,24 @@ const when=t=>{const d=new Date(t);return `${d.getDate()}/${d.getMonth()+1}/${d.
 const ERR='Non sono riuscito a salvare. Controlla la connessione e riprova.';
 
 /* ---------- connection: key and role live only on this phone ---------- */
-const LS='sabati.conn', CACHE='sabati.cache';
+const LS='sabati.conn', KEYS='sabati.keys';
+// one private archive per person; her phone holds only the key of her own archive
+const REPOS=['sabati-dati','sabati-dati-2','sabati-dati-3'];
+const cacheOf=repo=>'sabati.cache'+(repo==='sabati-dati'?'':'.'+repo);
 const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 let conn=lsGet(LS)||{owner:'calcagnoc',repo:'sabati-dati',branch:'main',token:'',role:'casa'};
 // a setup link: #lei=KEY or #casa=KEY — stored, then wiped from the address bar
-{const m=location.hash.match(/^#(lei|casa)=(.+)$/);
- if(m){conn={...conn,role:m[1],token:decodeURIComponent(m[2])};lsSet(LS,conn);history.replaceState(null,'',location.pathname+location.search)}}
+{const m=location.hash.match(/^#(lei|casa)=([^&]+)(?:&a=([123]))?$/);
+ if(m){conn={...conn,role:m[1],token:decodeURIComponent(m[2]),repo:REPOS[(m[3]||1)-1]};lsSet(LS,conn);history.replaceState(null,'',location.pathname+location.search)}}
 const manager=()=>conn.role!=='lei';
+const forget=()=>{try{REPOS.forEach(r=>localStorage.removeItem(cacheOf(r)));localStorage.removeItem(KEYS)}catch(e){}};
 
 /* ---------- storage: one JSON file in the private repo ---------- */
 const FILE='dati.json';
 const empty=()=>({v:1,presenze:{},conti:{},conferme:{},config:{rates:[{dal:'2000-01-01',importo:21}],aiutante:'',pagatore:'',assistita:'',telefono:''}});
-let data=lsGet(CACHE)?.data||empty(), sha=lsGet(CACHE)?.sha||null, loaded=false, netErr='';
+let data=empty(), sha=null, loaded=false, netErr='', people=[];
+const loadCache=()=>{const c=lsGet(cacheOf(conn.repo));data=c?.data?normalize(c.data):empty();sha=c?.sha||null;loaded=false;netErr=''};
 const api=p=>`https://api.github.com/repos/${conn.owner}/${conn.repo}/contents/${p}`;
 const H=()=>({Authorization:'Bearer '+conn.token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'});
 const b64e=s=>{const b=new TextEncoder().encode(s);let o='';for(let i=0;i<b.length;i+=0x8000)o+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(o)};
@@ -225,8 +241,11 @@ const b64d=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\n/g,''))
 function normalize(d){const e=empty();d=d&&typeof d==='object'?d:{};
   return {v:1,presenze:d.presenze||{},conti:d.conti||{},conferme:d.conferme||{},config:{...e.config,...(d.config||{})}}}
 
+loadCache();
 async function pull(){
+  const repo=conn.repo;
   const r=await fetch(api(FILE)+'?ref='+conn.branch+'&t='+Date.now(),{headers:H(),cache:'no-store'});
+  if(repo!==conn.repo)return;
   if(r.status===404){data=empty();sha=null;return}
   if(r.status===401)throw new Error('La chiave non è valida o è stata revocata.');
   if(!r.ok)throw new Error('GitHub ha risposto '+r.status);
@@ -234,7 +253,8 @@ async function pull(){
   let txt;
   if(j.content&&j.encoding==='base64')txt=b64d(j.content);
   else{const raw=await fetch(j.git_url,{headers:H(),cache:'no-store'});const g=await raw.json();txt=b64d(g.content)}
-  data=normalize(JSON.parse(txt));sha=j.sha;lsSet(CACHE,{data,sha});
+  if(repo!==conn.repo)return;
+  data=normalize(JSON.parse(txt));sha=j.sha;lsSet(cacheOf(repo),{data,sha});
 }
 // apply a change to the latest copy and save; on a clash with another phone, re-read and apply again
 async function commit(change,message){
@@ -245,7 +265,7 @@ async function commit(change,message){
     let r;
     try{r=await fetch(api(FILE),{method:'PUT',headers:{...H(),'Content-Type':'application/json'},body:JSON.stringify(body)})}
     catch(e){throw new Error('Senza connessione: riprova quando torna la rete.')}
-    if(r.ok){const j=await r.json();data=next;sha=j.content.sha;lsSet(CACHE,{data,sha});return true}
+    if(r.ok){const j=await r.json();data=next;sha=j.content.sha;lsSet(cacheOf(conn.repo),{data,sha});return true}
     if(r.status===409||r.status===422){await pull();continue}
     if(r.status===401)throw new Error('La chiave non è valida o è stata revocata.');
     if(r.status===403||r.status===404)throw new Error('La chiave non ha il permesso di scrivere.');
@@ -265,7 +285,7 @@ async function change(fn,message,okMsg,undoFn){
 const NTFY_DEFAULT='sabati-eac16532b14b';
 const ntfyTopic=()=>String(data.config.ntfy||NTFY_DEFAULT).trim();
 function notify(text,tags){
-  // only what Luisa does from her phone is announced; never blocks the app
+  // only what she does from her phone is announced; never blocks the app
   try{fetch('https://ntfy.sh/'+encodeURIComponent(ntfyTopic()),{method:'POST',body:text,headers:{Title:'PRESENZE',Tags:tags||'calendar'}}).catch(()=>{})}catch(e){}
 }
 
@@ -273,7 +293,16 @@ function notify(text,tags){
 const rates=()=>{const r=(data.config.rates||[]).filter(x=>typeof x.importo==='number'&&typeof x.dal==='string').sort((a,b)=>a.dal<b.dal?-1:1);return r.length?r:[{dal:'2000-01-01',importo:21}]};
 const rateAt=k=>{const r=rates();let v=r[0].importo;for(const x of r)if(x.dal<=k)v=x.importo;return v};
 const currentRate=()=>rateAt(iso(today()));
-const amount=k=>data.conti[k]?.importo??rateAt(k);
+// pay: every day ('giorno'), or a monthly salary ('mese') with some days paid apart (e.g. Saturdays)
+const monthly=()=>data.config.paga==='mese';
+const baseDays=()=>Array.isArray(data.config.giorni)?data.config.giorni:[1,2,3,4,5];
+const extraDays=()=>monthly()&&Array.isArray(data.config.extra)?data.config.extra:[];
+const pays=k=>!monthly()||extraDays().includes(parse(k).getDay())||data.conti[k]?.importo>0;
+const baseAmt=k=>pays(k)?rateAt(k):0;
+const amount=k=>data.conti[k]?.importo??baseAmt(k);
+const eurIf=k=>pays(k)?eur(amount(k)):'';
+const salaryOnly=()=>monthly()&&!extraDays().length;
+const extraName=n=>extraDays().length===1&&extraDays()[0]===6?(n===1?'sabato':'sabati'):(n===1?'giorno extra':'giorni extra');
 const came=k=>!!data.presenze[k];
 // days the family marked as "did not come"; kept in config so older copies of the app preserve them
 const absent=k=>!came(k)&&!!(data.config.assenze||{})[k];
@@ -281,23 +310,25 @@ const dropAbs=(x,k)=>{if(x.config.assenze)delete x.config.assenze[k]};
 // a day is paid only when Luisa has confirmed it from her app
 const paid=k=>came(k)&&!!data.conti[k]?.pagato&&!!data.conti[k]?.conferma;
 // first name(s): 'Maria Grazia Avitabile' -> 'Maria Grazia'
-const herName=()=>{const w=(data.config.aiutante||'').trim().split(/\s+/).filter(Boolean);return w.length>2?w.slice(0,-1).join(' '):(w[0]||'lei')};
+const shortName=n=>{const w=(n||'').trim().split(/\s+/).filter(Boolean);return w.length>2?w.slice(0,-1).join(' '):(w[0]||'lei')};
+const herName=()=>shortName(data.config.aiutante);
 
 const openM=new Set(); let justMarked='', weeksBack=4, filter='all', lastUndo=null, toastT=0;
 const today=()=>{const t=new Date();t.setHours(0,0,0,0);return t};
-// working days: Monday to Friday
-const isWork=d=>d.getDay()>=1&&d.getDay()<=5;
+// her working days, from the settings (Monday to Friday unless changed)
+const isWork=d=>baseDays().includes(d.getDay())||extraDays().includes(d.getDay());
 function dates(){
   const set=new Set(), t=today();
   const from=manager()?new Date(t.getFullYear(),t.getMonth(),t.getDate()-weeksBack*7):new Date(t.getFullYear(),t.getMonth()-1,1);
   const start=data.config.inizio||'';
   for(const d=new Date(t);d>=from;d.setDate(d.getDate()-1))if(isWork(d)&&iso(d)>=start)set.add(iso(d));
   Object.keys(data.presenze).forEach(k=>set.add(k));
+  leaveDays().forEach(k=>set.add(k));
   return [...set].sort().reverse();
 }
 
 /* ---------- months: paid once a month, confirmed by her signature ---------- */
-const monthDays=ym=>Object.keys(data.presenze).filter(k=>k.startsWith(ym)).sort();
+const monthDays=ym=>Object.keys(data.presenze).filter(k=>k.startsWith(ym)&&pays(k)).sort();
 // a month is closed only when the family closes it; until then she cannot sign
 const closed=ym=>!!(data.config.chiusi||{})[ym];
 const monthSum=ks=>ks.reduce((s,k)=>s+amount(k),0);
@@ -313,6 +344,60 @@ const waReminder=ms=>{const names=ms.map(m=>MESI[+m.slice(5)-1]);
   const txt=`Ciao${herName()==='lei'?'':' '+herName()}, quando puoi, apri l'app PRESENZE e conferma il pagamento di ${mesi}. Se non vedi «Hai un pagamento da confermare», chiudi del tutto l'app e riaprila. Grazie`;
   return `https://wa.me/${waNumber()}?text=${encodeURIComponent(txt)}`};
 // past working days nobody marked, in months still open; oldest first
+/* ---------- holidays and sick leave (who has a monthly salary) ----------
+   config.assenze[day] = a date (simply "did not come") or {tipo,id,da,at,cert}: one id for each period */
+const LV={ferie:'Ferie',malattia:'Malattia'};
+const leave=k=>{const a=(data.config.assenze||{})[k];return a&&typeof a==='object'&&LV[a.tipo]&&!came(k)?a:null};
+const leaveDays=()=>Object.keys(data.config.assenze||{}).filter(leave).sort();
+function periods(){
+  const m={};leaveDays().forEach(k=>{const a=leave(k);(m[a.id]??={id:a.id,tipo:a.tipo,cert:a.cert||'',days:[]}).days.push(k)});
+  return Object.values(m).sort((a,b)=>a.days[0]<b.days[0]?1:-1);
+}
+const dm=k=>{const d=parse(k);return `${d.getDate()} ${MESI[d.getMonth()]}`};
+const span=ds=>ds.length===1?`${GG[parse(ds[0]).getDay()]} ${dm(ds[0])}`:`dal ${dm(ds[0])} al ${dm(ds[ds.length-1])}`;
+const certText=c=>c?`certificato n. ${esc(c)}`:'manca il numero del certificato';
+const noCert=()=>periods().filter(p=>p.tipo==='malattia'&&!p.cert);
+const leaveCount=ks=>Object.keys(LV).map(t=>{const n=ks.filter(k=>leave(k)?.tipo===t).length;return n?`${LV[t]}: ${n} ${n===1?'giorno':'giorni'}`:''}).filter(Boolean).join(' · ');
+function openLeave(tipo,o={}){
+  const old=o.id?periods().find(p=>p.id===o.id):null, t=iso(today()), sick=tipo==='malattia';
+  const a0=old?old.days[0]:(o.day||t), b0=old?old.days[old.days.length-1]:a0;
+  open(`<h2>${LV[tipo]}</h2>
+    <label for="vA">Dal</label><input id="vA" type="date" value="${a0}">
+    <label for="vB">Al (ultimo giorno)</label><input id="vB" type="date" value="${b0}">
+    <p class="hint" id="vH"></p>
+    ${sick?`<label for="vC">Numero del certificato</label><input id="vC" inputmode="numeric" autocomplete="off" maxlength="40">
+    <p class="hint">È il numero di protocollo (PUC) che ti dà il medico. Se non c’è ancora, salva lo stesso e aggiungilo dopo. Non scrivere che malattia è.</p>`:''}
+    <div class="acts"><button class="sec" id="vNo">Annulla</button><button class="pri" id="vOk">Salva</button></div>
+    ${old?`<div class="acts"><button class="sec danger" id="vDel">Cancella ${sick?'questa malattia':'queste ferie'}</button></div>`:''}`);
+  if(sick)$('vC').value=old?.cert||'';
+  const pick=()=>{
+    const a=$('vA').value,b=$('vB').value;if(!a||!b)return {err:'Scegli le due date.'};
+    if(b<a)return {err:'L’ultimo giorno viene prima del primo.'};
+    const days=[],was=[],other=[];let n=0;
+    for(const d=parse(a);iso(d)<=b;d.setDate(d.getDate()+1)){
+      if(++n>370)return {err:'Il periodo è troppo lungo: controlla le date.'};
+      const k=iso(d);if(!isWork(d)||k<(data.config.inizio||''))continue;
+      const l=leave(k);if(came(k))was.push(k);else if(l&&l.id!==old?.id)other.push(k);else days.push(k)}
+    return {days,was,other};
+  };
+  const ui=()=>{const q=pick();
+    $('vH').textContent=q.err||[q.days.length?`${q.days.length} ${q.days.length===1?'giorno':'giorni'} di lavoro: ${q.days.slice(0,8).map(k=>`${GG[parse(k).getDay()].slice(0,3)} ${parse(k).getDate()}`).join(', ')}${q.days.length>8?'…':''}.`:'Nessun giorno di lavoro in queste date.',
+      q.was.length?`Già segnata come venuta: ${q.was.map(dm).join(', ')}.`:'',q.other.length?`Già in ferie o malattia: ${q.other.map(dm).join(', ')}.`:''].filter(Boolean).join(' ');
+    $('vOk').disabled=!!q.err||!q.days.length;$('vOk').style.opacity=$('vOk').disabled?.5:1};
+  $('vA').onchange=()=>{if($('vB').value<$('vA').value)$('vB').value=$('vA').value;ui()};$('vB').onchange=ui;ui();
+  $('vNo').onclick=close;
+  // the notification service is not private: never say there that it is about health
+  const tell=()=>{if(!manager())notify(`${herName()} ha aggiornato ferie o assenze: apri l’app`,'calendar')};
+  const put=(x,id,days,rec)=>{const z={...(x.config.assenze||{})};for(const k in z)if(z[k]&&z[k].id===id)delete z[k];days.forEach(k=>{if(!x.presenze[k])z[k]=rec});x.config.assenze=z};
+  $('vOk').onclick=()=>{const q=pick();if(q.err||!q.days.length)return;
+    const rec={tipo,id:old?.id||'a'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),da:manager()?'casa':'lei',at:stamp()};
+    if(sick)rec.cert=$('vC').value.trim().slice(0,40);
+    const back=JSON.parse(JSON.stringify(data.config.assenze||{}));close();justMarked='';
+    change(x=>put(x,rec.id,q.days,rec),`Assenza ${q.days[0]}`,`${LV[tipo]}: ${span(q.days)}`,()=>change(x=>{x.config.assenze=back},'Annullata assenza')).then(ok=>{if(ok)tell()})};
+  if(old)$('vDel').onclick=()=>{const back=JSON.parse(JSON.stringify(data.config.assenze||{}));close();
+    change(x=>put(x,old.id,[],null),`Tolta assenza ${old.days[0]}`,`${LV[tipo]}: cancellata`,()=>change(x=>{x.config.assenze=back},'Rimessa assenza')).then(ok=>{if(ok)tell()})};
+}
+const leaveCards=ps=>ps.map(p=>`<button class="lcard" data-lv="${esc(p.id)}"><span><b>${LV[p.tipo]} · ${span(p.days)}</b><i>${p.days.length} ${p.days.length===1?'giorno':'giorni'} di lavoro${p.tipo==='malattia'?' · '+certText(p.cert):''}</i></span><u>Modifica</u></button>`).join('');
 function forgotten(){
   const out=[], y=today();y.setDate(y.getDate()-1);
   const from=data.config.inizio?parse(data.config.inizio):new Date(y.getFullYear(),y.getMonth(),y.getDate()-13);
@@ -343,9 +428,25 @@ function render(){
   $('due').previousElementSibling.textContent=pm.length?pm.map(m=>MESI[+m.slice(5)-1].toUpperCase()).join(', '):(M?'Da pagare':'Da ricevere');
   $('due').textContent=eur(due);$('due').classList.toggle('zero',!due);
   $('dueNote').textContent=om.map(m=>ended(m)?`${cap(MESI[+m.slice(5)-1])}: ${eur(monthSum(unpaid(m)))} (${M?'da chiudere':'non ancora chiuso'})`:`${cap(MESI[+m.slice(5)-1])} finora: ${eur(monthSum(unpaid(m)))} (mese in corso)`).join(' · ');
-  $('dueNote').style.display=om.length?'block':'none';
+  if(monthly()){
+    const sal=`Stipendio mensile: ${eur(data.config.mensile||0)}`;
+    if(salaryOnly()){
+      $('due').previousElementSibling.textContent='Stipendio mensile';$('due').textContent=eur(data.config.mensile||0);$('due').classList.remove('zero');
+      $('dueNote').textContent='Fisso: qui si segnano solo le presenze';
+    }else{
+      $('due').previousElementSibling.textContent=cap(extraName(2))+(M?' da pagare':' da ricevere')+(pm.length?' · '+pm.map(m=>MESI[+m.slice(5)-1]).join(', '):'');
+      $('dueNote').textContent=[$('dueNote').textContent,sal].filter(Boolean).join(' · ');
+    }
+  }
+  $('dueNote').style.display=$('dueNote').textContent?'block':'none';
+  const who=$('who');who.style.display=M&&people.length>1?'':'none';
+  if(M&&people.length>1){
+    who.innerHTML=people.map(r=>{const n=r===conn.repo?data.config.aiutante:lsGet(cacheOf(r))?.data?.config?.aiutante;return `<button data-p="${r}" aria-pressed="${r===conn.repo}">${esc(n?shortName(n):'Da impostare')}</button>`}).join('');
+    who.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>switchTo(b.dataset.p));
+  }
+  document.querySelector('.bar .seg').style.display=salaryOnly()?'none':'';
   // fixed total; the menu only opens the list of a month, a year or everything
-  const ms=[...new Set([ym,...ks.map(k=>k.slice(0,7))])].sort().reverse(), ys=[...new Set(ms.map(m=>m.slice(0,4)))];
+  const ms=[...new Set([ym,...[...ks,...leaveDays()].map(k=>k.slice(0,7))])].sort().reverse(), ys=[...new Set(ms.map(m=>m.slice(0,4)))];
   const sel=$('sPer'), opts=`<option value="" selected>Scegli il mese</option><optgroup label="Mese">${ms.map(m=>`<option value="${m}">${cap(monthName(m))}</option>`).join('')}</optgroup><optgroup label="Anno">${ys.map(a=>`<option value="${a}">Tutto il ${a}</option>`).join('')}</optgroup><option value="all">Da sempre</option>`;
   if(sel.dataset.o!==opts){sel.innerHTML=opts;sel.dataset.o=opts}
   $('sNum').textContent=ks.length;$('sNumL').textContent=(ks.length===1?'presenza':'presenze')+' in totale';
@@ -353,17 +454,20 @@ function render(){
 
   // quick button: casa marks the last Saturday, she marks today
   const q=$('quick');
-  const qd=parse(t), qn=$('quickNo'), tl=$('todayL');
+  const qd=parse(t), qn=$('quickNo'), tl=$('todayL'), lt=leave(t);
+  $('lvBtns').style.display=!M&&monthly()&&loaded?'':'none';
   if(!loaded&&!ks.length){q.style.display='';q.disabled=true;q.textContent='Caricamento…';qn.style.display=tl.style.display='none'}
   else if(!M){
     if(came(t)){q.disabled=true;q.textContent='✓ Oggi segnato'}
-    else{q.disabled=false;q.innerHTML=`<span>Sono venuta oggi<small>${cap(GG[qd.getDay()])} ${qd.getDate()} ${cap(MESI[qd.getMonth()])} · ${eur(rateAt(t)).replace(' ','&nbsp;')}</small></span>`}
+    else if(lt){q.disabled=true;q.textContent=lt.tipo==='ferie'?'Oggi sei in ferie':'Oggi sei in malattia'}
+    else{q.disabled=false;q.innerHTML=`<span>Sono venuta oggi<small>${cap(GG[qd.getDay()])} ${qd.getDate()} ${cap(MESI[qd.getMonth()])} ${pays(t)?' · '+eur(baseAmt(t)).replace(' ','&nbsp;'):''}</small></span>`}
   }else{
     // family: the two buttons are there only on a working day that is not marked yet
     const c=came(t), a=absent(t), ask=!c&&!a&&isWork(now);
     q.disabled=false;q.style.display=qn.style.display=ask?'':'none';tl.style.display=ask?'none':'flex';
-    q.textContent=`È venuta oggi · ${eur(rateAt(t))}`;qn.textContent='Non è venuta oggi';
-    tl.innerHTML=c?`<span>✓ Oggi è venuta · ${eur(amount(t))}</span>${paid(t)?'':'<button data-mod>Modifica</button>'}`
+    q.textContent='È venuta oggi'+(pays(t)?' · '+eur(baseAmt(t)):'');qn.textContent='Non è venuta oggi';
+    tl.innerHTML=c?`<span>✓ Oggi è venuta${pays(t)?' · '+eur(amount(t)):''}</span>${paid(t)?'':'<button data-mod>Modifica</button>'}`
+      :lt?`<span>Oggi è in ${lt.tipo}</span><button data-lv="${esc(lt.id)}">Modifica</button>`
       :a?`<span>✕ Oggi non è venuta</span><button data-mod>Modifica</button>`
       :`<span>Oggi è ${GG[now.getDay()]}: nessuna presenza prevista</span>`;
     const mb=tl.querySelector('[data-mod]');if(mb)mb.onclick=()=>openEdit(t);
@@ -374,7 +478,7 @@ function render(){
   if(!M){
     if(justMarked&&came(justMarked)){
       const jd=parse(justMarked);
-      $('list').innerHTML=`<div class="okcard"><div class="big">✓</div><p><b>Segnato: ${GG[jd.getDay()]} ${jd.getDate()} ${MESI[jd.getMonth()]}</b><br>${eur(amount(justMarked))}</p>
+      $('list').innerHTML=`<div class="okcard"><div class="big">✓</div><p><b>Segnato: ${GG[jd.getDay()]} ${jd.getDate()} ${MESI[jd.getMonth()]}</b>${pays(justMarked)?'<br>'+eur(amount(justMarked)):''}</p>
         <button class="pri" id="okBtn">Conferma</button>${paid(justMarked)?'':'<button class="undo" id="okUndo">Ho sbagliato, annulla</button>'}</div>
         <button class="leibtn" id="riepBtn">Vedi riepilogo</button>`;
       $('okBtn').onclick=()=>{justMarked='';render();openRiep()};
@@ -382,7 +486,8 @@ function render(){
       if($('okUndo'))$('okUndo').onclick=()=>{const k=justMarked;justMarked='';if(came(k)&&!paid(k))toggle(k,'v');else render()};
     }else{
       justMarked='';
-      $('list').innerHTML=`<button class="leibtn" id="riepBtn">Vedi riepilogo</button>`;
+      const near=iso(new Date(now.getTime()-31*864e5)), lp=periods().filter(p=>p.days[p.days.length-1]>=near||p.tipo==='malattia'&&!p.cert);
+      $('list').innerHTML=`<button class="leibtn" id="riepBtn">Vedi riepilogo</button>`+(lp.length?`<h2 class="lhead">Ferie e malattia</h2>${leaveCards(lp)}`:'');
       $('riepBtn').onclick=openRiep;
     }
   }else if(filter==='paid'){
@@ -391,24 +496,25 @@ function render(){
       <p>${n} ${n===1?'giorno':'giorni'} · firmato il ${when(c.at)}</p><button data-cf="${esc(c.id)}">Vedi dichiarazione</button></div>`}).join('')||'<p class="empty">Nessun pagamento confermato.</p>';
   }else{
   let list=dates();
-  if(filter==='due')list=list.filter(k=>came(k)&&!paid(k));
+  if(filter==='due')list=list.filter(k=>came(k)&&pays(k)&&!paid(k));
   const groups={};list.forEach(k=>{(groups[k.slice(0,7)]??=[]).push(k)});
   $('list').innerHTML=Object.keys(groups).sort().reverse().map(g=>{
     const gk=groups[g], d0=parse(gk[0]);
     const sum=gk.filter(came).reduce((s,k)=>s+amount(k),0);
     const any=ks.some(k=>k.startsWith(g));
-    const allPaid=any&&monthDays(g).every(paid);
+    const allPaid=monthDays(g).length>0&&monthDays(g).every(paid);
     const op=openM.has(g)||filter==='due';
-    return `<section class="month"><h2 class="mhead${op?' open':''}${allPaid?' haspdf':''}" data-m="${g}" role="button" aria-expanded="${op}"><b><span class="chev">›</span>${cap(MESI[d0.getMonth()])} ${d0.getFullYear()}</b><span><span>${sum?eur(sum):''}${any?` · ${monthState(g)}`:''}</span>${allPaid?`<button class="rc" data-rc="${g}">Dichiarazione</button>`:''}</span></h2>`+
+    return `<section class="month"><h2 class="mhead${op?' open':''}${allPaid?' haspdf':''}" data-m="${g}" role="button" aria-expanded="${op}"><b><span class="chev">›</span>${cap(MESI[d0.getMonth()])} ${d0.getFullYear()}</b><span><span>${[sum?eur(sum):monthly()&&any?gk.filter(came).length+(gk.filter(came).length===1?' presenza':' presenze'):'',any?monthState(g):''].filter(Boolean).join(' · ')}</span>${allPaid?`<button class="rc" data-rc="${g}">Dichiarazione</button>`:''}</span></h2>`+
       (op?gk:[]).map(k=>{
         const p=data.presenze[k], d=parse(k), fut=k>t, sat=d.getDay()===6, c=came(k), pd=paid(k);
         const by=c?(p.da==='lei'?(M?`segnato da ${esc(herName())}`:'segnato da te'):(M?'':'segnato dalla famiglia')):'';
         const extra=[p?.nota?esc(p.nota):'',by,c&&data.conti[k]?.importo!=null?eur(data.conti[k].importo):''].filter(Boolean);
-        const vDis=fut||pd, ab=absent(k);
-        const payEl=c?`<span class="pill paid ro${pd?' on':''}">${pd?'✓ Pagato':'Da pagare'}</span>`:`<span class="pill paid ro" style="visibility:hidden${ab?';display:none':''}">–</span>`;
+        const vDis=fut||pd, ab=absent(k), lv=leave(k);
+        if(lv?.tipo==='malattia')extra.push(certText(lv.cert));
+        const payEl=c&&pays(k)?`<span class="pill paid ro${pd?' on':''}">${pd?'✓ Pagato':'Da pagare'}</span>`:`<span class="pill paid ro" style="visibility:hidden${ab||monthly()?';display:none':''}">–</span>`;
         return `<div class="row${fut?' future':''}" data-k="${k}">
           <button class="day" data-a="edit"><b>${cap(GG[d.getDay()])} ${d.getDate()}</b>${extra.length?`<i>${extra.join(' · ')}</i>`:''}</button>
-          <button class="pill${c?' on':''}" data-a="${ab?'abs':'v'}" aria-pressed="${c}" ${vDis?'disabled':''}>${ab?'✕ Non venuta':c?(M?'✓ Venuta':'✓ Venuta'):(M?'Venuta?':'Venuta?')}</button>
+          ${lv?`<button class="pill" data-lv="${esc(lv.id)}">${LV[lv.tipo]}</button>`:`<button class="pill${c?' on':''}" data-a="${ab?'abs':'v'}" aria-pressed="${c}" ${vDis?'disabled':''}>${ab?'✕ Non venuta':c?(M?'✓ Venuta':'✓ Venuta'):(M?'Venuta?':'Venuta?')}</button>`}
           ${payEl}
         </div>`}).join('')+`</section>`;
   }).join('')||`<p class="empty">${filter==='due'?'Niente da pagare: siete in pari.':'Nessun giorno segnato.'}</p>`;
@@ -431,8 +537,12 @@ function render(){
     if(fg.length)ban=fg.slice(0,2).map(k=>{const d=parse(k);return `<div class="fg"><p><b>${cap(GG[d.getDay()])} ${d.getDate()} ${MESI[d.getMonth()]}</b> non è segnato.</p><div class="acts"><button class="sec" data-fv="${k}">Venuta</button><button class="sec" data-fn="${k}">Non venuta</button></div></div>`}).join('')
       +(fg.length>2?`<p class="hint">${fg.length===3?'C’è un altro giorno':`Ci sono altri ${fg.length-2} giorni`} da segnare.</p>`:'')+ban;
   }
+  const nc=loaded?noCert():[];
+  if(nc.length)ban=`<div class="ready"><p><b>Manca il numero del certificato</b> per la malattia ${span(nc[0].days)}.</p><button data-lv="${esc(nc[0].id)}">Aggiungi</button></div>`+ban;
+  if(M&&loaded&&!data.config.aiutante)ban='<div class="ready"><p><b>Persona da impostare.</b> Scrivi nome, giorni e paga prima di iniziare.</p><button id="goSet">Imposta</button></div>';
   if(filter==='paid')ban='';
   $('ready').innerHTML=ban;
+  if($('goSet'))$('goSet').onclick=()=>$('openSet').click();
   document.querySelectorAll('#ready [data-fv]').forEach(b=>b.onclick=()=>toggle(b.dataset.fv,'v'));
   document.querySelectorAll('#ready [data-fn]').forEach(b=>b.onclick=()=>toggle(b.dataset.fn,'abs'));
   document.querySelectorAll('#ready [data-close]').forEach(b=>b.onclick=()=>openClose(b.dataset.close));
@@ -475,14 +585,15 @@ function toggle(k,what){
       return change(x=>{delete x.presenze[k];if(x.conti[k]&&!x.conti[k].importo)delete x.conti[k]},`Tolto ${k}`,`Tolto ${lab}`,()=>change(x=>{x.presenze[k]=prev},`Rimesso ${k}`))
         .then(ok=>{if(ok&&!manager())notify(`${herName()} ha tolto la presenza di ${dayLabel(k).toLowerCase()}`,'x');return ok});
     }else{
-      const v={data:k,nota:'',da:manager()?'casa':'lei',at:stamp()};
-      return change(x=>{x.presenze[k]=v;dropAbs(x,k)},`Presenza ${k}`,`Segnato ${lab}: ${eur(rateAt(k))}`,()=>change(x=>{delete x.presenze[k]},`Tolto ${k}`))
+      const v={data:k,nota:'',da:manager()?'casa':'lei',at:stamp()}, was=(data.config.assenze||{})[k];
+      return change(x=>{x.presenze[k]=v;dropAbs(x,k)},`Presenza ${k}`,`Segnato ${lab}${pays(k)?': '+eur(baseAmt(k)):''}`,()=>change(x=>{delete x.presenze[k];if(was)x.config.assenze={...(x.config.assenze||{}),[k]:was}},`Tolto ${k}`))
         .then(ok=>{if(ok&&!manager())notify(`${herName()}: presente ${dayLabel(k).toLowerCase()}`,'white_check_mark');return ok});
     }
   }
 }
 
 document.addEventListener('click',e=>{
+  const v=e.target.closest('[data-lv]');if(v){e.stopPropagation();const q=periods().find(x=>x.id===v.dataset.lv);if(q)openLeave(q.tipo,{id:q.id});return}
   const r=e.target.closest('[data-rc]');if(r){e.stopPropagation();openMonth(r.dataset.rc);return}
   const c=e.target.closest('[data-cf]');if(c){e.stopPropagation();openConf(c.dataset.cf)}
 },true);
@@ -492,19 +603,20 @@ $('list').addEventListener('click',e=>{
   const row=b.closest('.row');if(!row)return;const k=row.dataset.k;
   if(b.dataset.a==='edit')openEdit(k);else toggle(k,b.dataset.a);
 });
+$('lvF').onclick=()=>openLeave('ferie');$('lvM').onclick=()=>openLeave('malattia');
 $('quickNo').onclick=()=>toggle(iso(today()),'abs');
 $('quick').onclick=()=>{const k=iso(today());if(came(k))return;
   if(!manager()){justMarked=k;toggle(k,'v').then(ok=>{$('toast').classList.remove('show');if(!ok)justMarked='';render()})}else toggle(k,'v')};
 // her summary: days she came and the running total, month by month; the payment is confirmed here
 function openRiep(){
-  const ms=[...new Set(Object.keys(data.presenze).map(k=>k.slice(0,7)))].sort().reverse();
+  const ms=[...new Set([...Object.keys(data.presenze),...leaveDays()].map(k=>k.slice(0,7)))].sort().reverse();
   const pm=pendingMonths();
   open(`<h2>Riepilogo</h2>`+(ms.length?ms.map(g=>{
-    const ks=monthDays(g), tot=monthSum(ks), allPaid=ks.every(paid), pend=pm.includes(g);
-    return `<div class="rmonth"><b>${cap(monthName(g))}</b><span>${allPaid?'✓ pagato':pend?'da confermare':ended(g)?'non ancora chiuso':'in corso'}</span></div>`+
+    const pr=Object.keys(data.presenze).filter(k=>k.startsWith(g)).length, lg=leaveDays().filter(k=>k.startsWith(g)), all=[...Object.keys(data.presenze).filter(k=>k.startsWith(g)),...lg].sort(), ks=monthDays(g), tot=monthSum(ks), none=!ks.length, allPaid=ks.every(paid), pend=pm.includes(g);
+    return `<div class="rmonth"><b>${cap(monthName(g))}</b><span>${none?pr+(pr===1?' presenza':' presenze'):allPaid?'✓ pagato':pend?'da confermare':ended(g)?'non ancora chiuso':'in corso'}</span></div>`+
       (pend?`<div class="ready" style="margin:6px 0 8px"><p><b>Hai ricevuto ${eur(monthSum(ks.filter(k=>!paid(k))))}?</b> Confermalo con la tua firma.</p><button data-conf="${g}">Conferma</button></div>`:'')+
-      ks.map(k=>`<div class="rday"><span>${dayLabel(k)}</span><span>${eur(amount(k))}</span></div>`).join('')+
-      `<div class="rtot"><span>${allPaid||pend?'Totale':'Totale finora'}</span><span>${eur(tot)}</span></div>`;
+      all.map(k=>`<div class="rday"><span>${dayLabel(k)}</span><span>${leave(k)?LV[leave(k).tipo]:eurIf(k)}</span></div>`).join('')+(lg.length?`<p class="hint">${leaveCount(lg)}</p>`:'')+
+      (none?'':`<div class="rtot"><span>${monthly()?cap(extraName(2))+': ':''}${allPaid||pend?'totale':'totale finora'}</span><span>${eur(tot)}</span></div>`);
   }).join(''):'<p class="empty">Nessuna presenza ancora.</p>')+`<div class="acts"><button class="pri" id="rBack">Indietro</button></div>`);
   $('rBack').onclick=close;
   panel.querySelectorAll('[data-conf]').forEach(b=>b.onclick=()=>openConfirm(b.dataset.conf));
@@ -513,14 +625,14 @@ function openRiep(){
 $('sPer').onchange=e=>{const v=e.target.value;e.target.value='';if(v)openPeriod(v)};
 // the days of the period chosen in the menu
 function openPeriod(per){
-  const ks=Object.keys(data.presenze).filter(k=>per==='all'||k.startsWith(per)).sort();
-  const ms=[...new Set(ks.map(k=>k.slice(0,7)))].reverse();
+  const inP=k=>per==='all'||k.startsWith(per), ks=Object.keys(data.presenze).filter(inP).sort(), lg=leaveDays().filter(inP), all=[...ks,...lg].sort();
+  const ms=[...new Set(all.map(k=>k.slice(0,7)))].reverse();
   const title=per==='all'?'Tutte le presenze':per.length===4?`Presenze del ${per}`:cap(monthName(per));
   open(`<h2>${title}</h2>`+
-    (ks.length?ms.map(m=>{const d=ks.filter(k=>k.startsWith(m));
-      return (ms.length>1||per.length!==7?`<div class="rmonth"><b>${cap(monthName(m))}</b><span>${d.length} ${d.length===1?'presenza':'presenze'}</span></div>`:'')+
-        d.map(k=>`<div class="rday"><span>${dayLabel(k)}</span><span>${eur(amount(k))}</span></div>`).join('')}).join('')+
-      `<div class="rtot"><span>Totale: ${ks.length} ${ks.length===1?'presenza':'presenze'}</span><span>${eur(monthSum(ks))}</span></div>`
+    (all.length?ms.map(m=>{const d=all.filter(k=>k.startsWith(m)), n=d.filter(came).length;
+      return (ms.length>1||per.length!==7?`<div class="rmonth"><b>${cap(monthName(m))}</b><span>${n} ${n===1?'presenza':'presenze'}</span></div>`:'')+
+        d.map(k=>`<div class="rday"><span>${dayLabel(k)}${leave(k)?.cert?`<br><small>n. ${esc(leave(k).cert)}</small>`:''}</span><span>${leave(k)?LV[leave(k).tipo]:eurIf(k)}</span></div>`).join('')}).join('')+
+      `<div class="rtot"><span>Totale: ${ks.length} ${ks.length===1?'presenza':'presenze'}</span><span>${monthSum(ks)?eur(monthSum(ks)):''}</span></div>${lg.length?`<p class="hint" style="margin-top:0">${leaveCount(lg)}</p>`:''}`
      :'<p class="empty">Nessuna presenza in questo periodo.</p>')+
     `<div class="acts pbot"><button class="pri" id="pClose">Chiudi</button></div>`);
   $('pClose').onclick=close;
@@ -531,19 +643,20 @@ $('more').onclick=()=>{weeksBack+=12;render()};
 
 const sheet=$('sheet'), panel=$('panel');
 const close=()=>sheet.classList.remove('open');
-const open=html=>{panel.innerHTML=html;sheet.classList.add('open');panel.scrollTop=0};
+const open=html=>{$('toast').classList.remove('show');panel.innerHTML=html;sheet.classList.add('open');panel.scrollTop=0};
 sheet.addEventListener('click',e=>{if(e.target===sheet)close()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
 
 function openEdit(k){
   const p=data.presenze[k], d=parse(k), M=manager();
   open(`<h2>${cap(GG[d.getDay()])} ${d.getDate()} ${MESI[d.getMonth()]} ${d.getFullYear()}</h2>
-    ${p?'':`<p class="hint">${absent(k)?'Segnata come non venuta.':'Questo giorno non è segnato.'} Per scrivere una nota, segnalo prima come “venuta”.</p>${M?`<div class="acts"><button class="sec" id="eCame">È venuta</button><button class="sec" id="eAbs">${absent(k)?'Togli l’assenza':'Non è venuta'}</button></div>`:''}`}
+    ${p?'':`<p class="hint">${leave(k)?`Segnata in ${leave(k).tipo}.`:absent(k)?'Segnata come non venuta.':'Questo giorno non è segnato.'} Per scrivere una nota, segnalo prima come “venuta”.</p>${M?`<div class="acts"><button class="sec" id="eCame">È venuta</button><button class="sec" id="eAbs">${absent(k)?'Togli l’assenza':'Non è venuta'}</button></div>${monthly()?`<div class="acts">${leave(k)?`<button class="sec" data-lv="${esc(leave(k).id)}">Modifica ${leave(k).tipo}</button>`:'<button class="sec" id="eFer">Ferie</button><button class="sec" id="eMal">Malattia</button>'}</div>`:''}`:''}`}
     ${p?`<label for="eNota">Nota</label><textarea id="eNota" placeholder="Es. solo la mattina"></textarea>`:''}
-    ${p&&M?`<label for="eImp">Importo per questo giorno (€)</label><input id="eImp" type="number" inputmode="decimal" min="0" step="0.5"><p class="hint">Compenso normale per questa data: ${eur(rateAt(k))}.</p>`:''}
-    ${p&&!M?`<p class="hint">Importo: ${eur(amount(k))}${paid(k)?' · pagato':''}</p>`:''}
+    ${p&&M?`<label for="eImp">Importo per questo giorno (€)</label><input id="eImp" type="number" inputmode="decimal" min="0" step="0.5"><p class="hint">Compenso normale per questa data: ${eur(baseAmt(k))}.${monthly()&&!pays(k)?' È compresa nello stipendio mensile.':''}</p>`:''}
+    ${p&&!M&&pays(k)?`<p class="hint">Importo: ${eur(amount(k))}${paid(k)?' · pagato':''}</p>`:''}
     ${p&&M&&!paid(k)?'<div class="acts"><button class="sec" id="eNot">Non è venuta</button></div>':''}
     <div class="acts"><button class="sec" id="eCancel">Chiudi</button>${p?'<button class="pri" id="eSave">Salva</button>':''}</div>`);
+  if($('eFer')){$('eFer').onclick=()=>openLeave('ferie',{day:k});$('eMal').onclick=()=>openLeave('malattia',{day:k})}
   $('eCancel').onclick=close;if($('eCame'))$('eCame').onclick=()=>{close();toggle(k,'v')};
   if($('eNot'))$('eNot').onclick=()=>{close();const op=p,oc=data.conti[k],lab=`${d.getDate()} ${MESI[d.getMonth()]}`;
     change(x=>{if(x.conti[k]?.pagato)return false;delete x.presenze[k];delete x.conti[k];x.config.assenze={...(x.config.assenze||{}),[k]:stamp()}},`Assenza ${k}`,`Segnato ${lab}: non venuta`,
@@ -556,7 +669,7 @@ function openEdit(k){
     if($('eImp')){const v=parseFloat(String($('eImp').value).replace(',','.'));if(isFinite(v)&&v>=0)imp=v}
     close();
     change(x=>{if(!x.presenze[k])return false;x.presenze[k].nota=nota;
-      if(imp!=null){const c={...(x.conti[k]||{}),data:k};if(imp===rateAt(k))delete c.importo;else c.importo=imp;
+      if(imp!=null){const c={...(x.conti[k]||{}),data:k};if(imp===baseAmt(k))delete c.importo;else c.importo=imp;
         if(Object.keys(c).length>1)x.conti[k]=c;else delete x.conti[k]}},`Modifica ${k}`,'Salvato');
   };
 }
@@ -627,6 +740,7 @@ async function verifyConf(c){
 // the text she signs: payment received for that month, nothing else due for that month
 function declText(ym,tot,n){
   const c=data.config, d=parse(ym+'-01'), mese=`${MESI[d.getMonth()]} ${d.getFullYear()}`;
+  if(monthly())return `Io sottoscritta ${c.aiutante||'…'} dichiaro di aver ricevuto${c.pagatore?' da '+c.pagatore:''} la somma di ${eur(tot)} per ${n} ${extraName(n)} di assistenza${c.assistita?' a '+c.assistita:''} nel mese di ${mese}, con le date elencate sopra. Per tali giorni il compenso concordato mi è stato interamente pagato. La somma non comprende lo stipendio mensile.`;
   return `Io sottoscritta ${c.aiutante||'…'} dichiaro di aver ricevuto${c.pagatore?' da '+c.pagatore:''} la somma di ${eur(tot)} per ${n===1?'il giorno':'i '+n+' giorni'} di assistenza prestat${n===1?'o':'i'}${c.assistita?' a '+c.assistita:''} nel mese di ${mese}, elencat${n===1?'o':'i'} sopra. Per ${n===1?'tale giorno':'tali giorni'} il compenso concordato mi è stato interamente pagato.`;
 }
 function openConfirm(ym){
@@ -671,7 +785,7 @@ const dayLabel=k=>{const d=parse(k);return `${cap(GG[d.getDay()])} ${d.getDate()
 function confsFor(ym){return Object.values(data.conferme).filter(c=>(c.giorni||[]).some(g=>g.data.startsWith(ym))).sort((a,b)=>a.at<b.at?-1:1)}
 function openMonth(ym){
   const d=parse(ym+'-01'), mese=`${MESI[d.getMonth()]} ${d.getFullYear()}`, M=manager();
-  const ks=Object.keys(data.presenze).filter(k=>k.startsWith(ym)).sort();
+  const ks=monthDays(ym);
   const tot=ks.reduce((s,k)=>s+amount(k),0), pk=ks.filter(paid), cs=confsFor(ym);
   open(`<h2>${cap(mese)}</h2>
     <div class="doc">
@@ -700,7 +814,7 @@ async function makePdf(ym){
   const msg=$('mMsg');
   if(!window.jspdf){msg.textContent='Il generatore di PDF non è ancora pronto: riprova tra un attimo.';return}
   const d=parse(ym+'-01'), mese=`${MESI[d.getMonth()]} ${d.getFullYear()}`;
-  const ks=Object.keys(data.presenze).filter(k=>k.startsWith(ym)).sort(), tot=ks.reduce((s,k)=>s+amount(k),0), cs=confsFor(ym);
+  const ks=monthDays(ym), tot=ks.reduce((s,k)=>s+amount(k),0), cs=confsFor(ym);
   const doc=new window.jspdf.jsPDF({unit:'mm',format:'a4'});
   const W=210,L=25,R=W-25;let y=30;
   doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text(cs.some(x=>x.metodo==='firma')?'Dichiarazione di avvenuto pagamento':'Ricevuta di pagamento',W/2,y,{align:'center'});y+=8;
@@ -740,10 +854,18 @@ async function makePdf(ym){
 /* ---------- settings (casa) ---------- */
 $('openSet').onclick=()=>{
   if(!manager())return;
-  const c=data.config, link=location.origin+location.pathname+'#lei='+encodeURIComponent(conn.token);
+  const c=data.config, n=REPOS.indexOf(conn.repo)+1, several=people.length>1;
+  // with several people, her link must carry the key of her own archive, never the family key
+  const herKey=several?((lsGet(KEYS)||{})[conn.repo]||''):conn.token;
+  const link=location.origin+location.pathname+'#lei='+encodeURIComponent(herKey)+(n>1?'&a='+n:'');
+  const wk=(id,sel)=>`<div class="wk">${[1,2,3,4,5,6,0].map(d=>`<label><input type="checkbox" data-${id}="${d}" ${sel.includes(d)?'checked':''}>${GG[d].slice(0,3)}</label>`).join('')}</div>`;
   open(`<h2>Impostazioni</h2>
-    <label for="sRate">Compenso per ogni giorno (€)</label><input id="sRate" type="number" inputmode="decimal" min="0" step="0.5" value="${currentRate()}">
-    <p class="hint">Se lo cambi vale da oggi in poi; i giorni passati tengono il compenso di allora.</p>
+    <label for="sPaga">Come viene pagata</label><select id="sPaga"><option value="giorno">A giornata</option><option value="mese">Stipendio mensile</option></select>
+    <div id="sMeseBox"><label for="sMens">Stipendio mensile (€)</label><input id="sMens" type="number" inputmode="decimal" min="0" step="0.5"></div>
+    <label>Giorni in cui viene</label>${wk('g',baseDays())}
+    <div id="sExtraBox"><label>Giorni pagati a parte</label>${wk('x',Array.isArray(c.extra)?c.extra:[])}<p class="hint">Solo questi vanno chiusi e firmati a fine mese. Lasciali vuoti se lo stipendio comprende tutto.</p></div>
+    <div id="sRateBox"><label for="sRate" id="sRateL">Compenso per ogni giorno (€)</label><input id="sRate" type="number" inputmode="decimal" min="0" step="0.5" value="${currentRate()}">
+    <p class="hint">Se lo cambi vale da oggi in poi; i giorni passati tengono il compenso di allora.</p></div>
     <label for="sAiu">Nome di chi viene ad aiutare</label><input id="sAiu" autocomplete="off">
     <label for="sIni">Ha iniziato il</label><input id="sIni" type="date">
     <p class="hint">I giorni prima di questa data non compaiono nell’elenco.</p>
@@ -755,12 +877,20 @@ $('openSet').onclick=()=>{
     <p class="hint" style="margin-top:0">Installa l’app <b>ntfy</b> dal Play Store, tocca <b>+</b> e iscriviti a questo canale. Ti arriva una notifica quando ${esc(herName())} segna una presenza o conferma un pagamento.</p>
     <div class="key"><input id="sNtfy" readonly value="${esc(ntfyTopic())}"><button class="sec" id="sNtfyCopy" style="border-radius:12px;padding:0 14px">Copia</button></div>
     <div class="acts"><button class="sec" id="sNtfyTest">Manda una notifica di prova</button></div>
+    <div id="sKeyBox"><label for="sKey">Chiave per il suo telefono</label>
+    <p class="hint" style="margin-top:0" id="sKeyH">Crea una chiave GitHub che apre solo <b>${conn.repo}</b> e incollala qui. Poi puoi mandarle il link.</p>
+    <div class="key"><input id="sKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…"><button class="sec" id="sKeyOk" style="border-radius:12px;padding:0 14px">Salva</button></div></div>
+    <div id="sLinkBox">
     <label>Link per il suo telefono</label>
     <p class="hint" style="margin-top:0">Mandalo solo a lei: aperto una volta, collega la sua app. Contiene la chiave.</p>
     <div class="acts"><button class="sec" id="sLink">Copia il link</button><a class="sec" id="sWa" style="flex:1;border-radius:14px;font-weight:600;display:flex;align-items:center;justify-content:center;min-height:44px;color:inherit;text-decoration:none" href="https://wa.me/?text=${encodeURIComponent('Ecco la tua app per segnare le presenze. Aprila una volta e poi aggiungila alla schermata Home: '+link)}" target="_blank" rel="noopener">Invia su WhatsApp</a></div>
     <label>Codice QR da inquadrare</label>
     <p class="hint" style="margin-top:0">Si apre il codice sullo schermo: lo inquadri con la fotocamera dell'altro telefono e l'app si collega.</p>
     <div class="acts"><button class="sec" id="sQrLei">Per il suo telefono</button><button class="sec" id="sQrMe">Per un mio telefono</button></div>
+    </div>
+    <label for="sFam">Chiave della famiglia</label>
+    <p class="hint" style="margin-top:0" id="sFamH">Per gestire più persone, incolla una chiave che apre tutti gli archivi (sabati-dati, sabati-dati-2, sabati-dati-3). Non mandarla a nessuno.</p>
+    <div class="key"><input id="sFam" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…"><button class="sec" id="sFamOk" style="border-radius:12px;padding:0 14px">Salva</button></div>
     <label>Nuova collaboratrice</label>
     <p class="hint" style="margin-top:0">Cancella tutte le presenze, i pagamenti, le conferme, il nome e il numero. Restano il compenso attuale, chi paga, la persona assistita e le notifiche.</p>
     <div class="acts"><button class="sec danger" id="sReset">Cancella tutto e ricomincia</button></div>
@@ -770,6 +900,30 @@ $('openSet').onclick=()=>{
     <label>Questo dispositivo</label>
     <div class="acts"><button class="sec danger" id="sOut">Scollega questo telefono</button></div>`);
   $('sAiu').value=c.aiutante;$('sPag').value=c.pagatore;$('sAss').value=c.assistita;$('sTel').value=c.telefono||'';$('sIni').value=c.inizio||'';
+  $('sPaga').value=monthly()?'mese':'giorno';$('sMens').value=c.mensile||'';
+  const payUi=()=>{const m=$('sPaga').value==='mese', x=panel.querySelectorAll('[data-x]:checked').length;
+    $('sMeseBox').style.display=$('sExtraBox').style.display=m?'':'none';$('sRateBox').style.display=m&&!x?'none':'';
+    $('sRateL').textContent=m?'Compenso per ogni giorno pagato a parte (€)':'Compenso per ogni giorno (€)'};
+  payUi();$('sPaga').onchange=payUi;panel.querySelectorAll('[data-x]').forEach(i=>i.onchange=payUi);
+  $('sKeyBox').style.display=several?'':'none';$('sLinkBox').style.display=herKey?'':'none';
+  if(several&&herKey)$('sKeyH').innerHTML='Chiave salvata ✓ Incollane un’altra solo se vuoi cambiarla.';
+  // can this key open that archive?
+  const opens=async(tok,repo)=>{const q=await fetch(`https://api.github.com/repos/${conn.owner}/${repo}`,{headers:{Authorization:'Bearer '+tok,Accept:'application/vnd.github+json'},cache:'no-store'});return q.ok};
+  $('sKeyOk').onclick=async()=>{const tok=$('sKey').value.replace(/\s+/g,''), h=$('sKeyH');if(!tok)return;h.textContent='Controllo…';
+    try{
+      if(!await opens(tok,conn.repo)){h.textContent=`Questa chiave non apre ${conn.repo}: controlla il repository scelto su GitHub.`;return}
+      for(const o of REPOS)if(o!==conn.repo&&await opens(tok,o)){h.textContent=`Attenzione: questa chiave apre anche ${o}, cioè i dati di un’altra persona. Creane una solo per ${conn.repo}.`;return}
+      lsSet(KEYS,{...(lsGet(KEYS)||{}),[conn.repo]:tok});$('openSet').click();
+    }catch(e){h.textContent='Senza connessione: riprova.'}};
+  $('sFamOk').onclick=async()=>{const tok=$('sFam').value.replace(/\s+/g,''), h=$('sFamH');if(!tok)return;h.textContent='Controllo…';
+    try{
+      const ok=[];for(const o of REPOS)if(await opens(tok,o))ok.push(o);
+      if(!ok.includes('sabati-dati')){h.textContent='Questa chiave non apre sabati-dati: controlla i repository scelti su GitHub.';return}
+      if(ok.length<2){h.textContent='Questa chiave apre solo sabati-dati: aggiungi anche sabati-dati-2 e sabati-dati-3.';return}
+      // the old key stays the one of the first person's phone
+      const keys=lsGet(KEYS)||{};if(!several&&!keys['sabati-dati']&&conn.token!==tok)keys['sabati-dati']=conn.token;lsSet(KEYS,keys);
+      conn={...conn,token:tok};lsSet(LS,conn);location.reload();
+    }catch(e){h.textContent='Senza connessione: riprova.'}};
   $('sCancel').onclick=close;
   $('sLink').onclick=async()=>{try{await navigator.clipboard.writeText(link);$('sLink').textContent='Copiato ✓'}catch(e){$('sLink').textContent='Non riesco a copiare'}};
   $('sNtfyCopy').onclick=async()=>{try{await navigator.clipboard.writeText(ntfyTopic());$('sNtfyCopy').textContent='Copiato ✓'}catch(e){$('sNtfy').select()}};
@@ -799,11 +953,14 @@ $('openSet').onclick=()=>{
     catch(e){lockUi('Non attivato: l’impronta non è stata confermata, oppure il telefono non ha un blocco schermo.')}
     b.disabled=false;asking=false;
   };
-  $('sOut').onclick=()=>{dropLock();conn={...conn,token:''};lsSet(LS,conn);try{localStorage.removeItem(CACHE)}catch(e){};close();render()};
+  $('sOut').onclick=()=>{dropLock();conn={...conn,token:''};lsSet(LS,conn);forget();close();render()};
   $('sOk').onclick=()=>{
-    const v=parseFloat(String($('sRate').value).replace(',','.'));if(!isFinite(v)||v<0)return;
-    const n={aiutante:$('sAiu').value.trim(),pagatore:$('sPag').value.trim(),assistita:$('sAss').value.trim(),telefono:$('sTel').value.trim(),inizio:$('sIni').value||''};close();
-    change(x=>{const t=iso(today());if(v!==rateAt(t)){x.config.rates=rates().filter(r=>r.dal<t).concat([{dal:t,importo:v}])}Object.assign(x.config,n)},'Impostazioni','Impostazioni salvate');
+    const num=i=>parseFloat(String($(i).value).replace(',','.')), paga=$('sPaga').value, picked=a=>[...panel.querySelectorAll(`[data-${a}]:checked`)].map(i=>+i.dataset[a]);
+    const extra=paga==='mese'?picked('x'):[], giorni=picked('g').filter(d=>!extra.includes(d));
+    let v=num('sRate');if(!isFinite(v)||v<0){if(paga==='mese'&&!extra.length)v=currentRate();else return}
+    const n={aiutante:$('sAiu').value.trim(),pagatore:$('sPag').value.trim(),assistita:$('sAss').value.trim(),telefono:$('sTel').value.trim(),inizio:$('sIni').value||'',paga,giorni,extra,mensile:paga==='mese'?(num('sMens')||0):(data.config.mensile||0)};close();
+    change(x=>{const t=iso(today());if(!data.config.aiutante&&!Object.keys(x.presenze).length)x.config.rates=[{dal:'2000-01-01',importo:v}];
+      else if(v!==rateAt(t)){x.config.rates=rates().filter(r=>r.dal<t).concat([{dal:t,importo:v}])}Object.assign(x.config,n)},'Impostazioni','Impostazioni salvate');
   };
 };
 
@@ -855,7 +1012,7 @@ $('lkOut').onclick=()=>{
   const b=$('lkOut');
   if(!b.dataset.sure){b.dataset.sure='1';b.textContent='Sì, scollega questo telefono';
     $('lkMsg').textContent='Puoi scollegare questo telefono. Le presenze non si perdono, ma per rientrare servono il codice QR da un altro tuo dispositivo collegato oppure la chiave GitHub.';return}
-  dropLock();conn={...conn,token:''};lsSet(LS,conn);try{localStorage.removeItem(CACHE)}catch(e){}
+  dropLock();conn={...conn,token:''};lsSet(LS,conn);forget()
   location.reload();
 };
 
@@ -880,7 +1037,7 @@ function showSetup(){
       if(!r.ok){let det='';try{det=(await r.json()).message||''}catch(e){}
         throw new Error(`La chiave è dell'account “${who}”, ma GitHub non le apre ${conn.owner}/${conn.repo} (errore ${r.status}${det?': '+det:''}).${who!==conn.owner&&who!=='?'?' La chiave è di un altro account.':''}`)}
       const j=await r.json();if(j.permissions&&j.permissions.push===false)throw new Error('La chiave può solo leggere: serve anche la scrittura.');
-      conn={...conn,token:tok,role:'casa'};lsSet(LS,conn);location.reload();
+      conn={...conn,token:tok,role:'casa',repo:'sabati-dati'};lsSet(LS,conn);location.reload();
     }catch(e){m.textContent=e.message||String(e)}
   };
   $('kShow').onclick=()=>{const i=$('kTok');i.type=i.type==='password'?'text':'password'};
@@ -891,9 +1048,30 @@ async function refresh(){
   try{await pull();netErr='';loaded=true}catch(e){netErr=e.message||'Non riesco a collegarmi a GitHub.';loaded=true}
   render();
 }
+// family app: which archives does this key open? Names come from the archives themselves
+async function findPeople(){
+  if(!conn.token||!manager())return;
+  const token=conn.token, out=[];
+  for(const repo of REPOS){
+    try{
+      const r=await fetch(`https://api.github.com/repos/${conn.owner}/${repo}/contents/${FILE}?t=${Date.now()}`,{headers:H(),cache:'no-store'});
+      if(r.ok){const j=await r.json();out.push(repo);
+        if(repo!==conn.repo&&j.content)lsSet(cacheOf(repo),{data:normalize(JSON.parse(b64d(j.content))),sha:j.sha})}
+      else if(r.status===404){const q=await fetch(`https://api.github.com/repos/${conn.owner}/${repo}`,{headers:H(),cache:'no-store'});if(q.ok)out.push(repo)}
+    }catch(e){return}
+  }
+  if(token===conn.token){people=out;render()}
+}
+function switchTo(repo){
+  if(repo===conn.repo)return;
+  if(busy){toast('Un attimo: sto salvando.');return}
+  conn={...conn,repo};lsSet(LS,conn);openM.clear();filter='all';weeksBack=4;justMarked='';$('toast').classList.remove('show');
+  ['fAll','fDue','fPaid'].forEach(i=>$(i).setAttribute('aria-pressed',i==='fAll'));
+  loadCache();render();refresh();
+}
 if(lockId()){setLocked(true);unlock(true)}
 render();
-refresh();
+refresh();findPeople();
 setInterval(()=>{if(document.visibilityState==='visible')refresh()},45000);
 document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState!=='visible'){hiddenAt=Date.now();return}
