@@ -118,6 +118,7 @@ header h1{font-size:clamp(26px,6vw,36px);font-weight:700}
 .doc .sig{display:flex;justify-content:space-between;gap:16px;margin-top:26px;flex-wrap:wrap}
 .doc .sig div{flex:1 1 140px;border-top:1px solid #111;padding-top:4px;font-size:13px;text-align:center}
 .wk{display:flex;gap:6px;flex-wrap:wrap}.panel .wk label{margin:0;display:flex;align-items:center;gap:6px;background:var(--card);border-radius:10px;padding:0 10px;min-height:44px}.panel .wk input{width:20px;height:20px;accent-color:var(--or)}
+.two{display:flex;gap:10px}.two>div{flex:1;min-width:0}
 .panel select{width:100%;font:16px Inter,sans-serif;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:12px;padding:12px}
 .warn{background:light-dark(#fff1e6,#3a2412);border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:12px}
 .row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
@@ -511,8 +512,8 @@ function render(){
     return `<section class="month"><h2 class="mhead${op?' open':''}${allPaid?' haspdf':''}" data-m="${g}" role="button" aria-expanded="${op}"><b><span class="chev">›</span>${cap(MESI[d0.getMonth()])} ${d0.getFullYear()}</b><span><span>${[sum?eur(sum):monthly()&&any?gk.filter(came).length+(gk.filter(came).length===1?' presenza':' presenze'):'',any?monthState(g):''].filter(Boolean).join(' · ')}</span>${allPaid?`<button class="rc" data-rc="${g}">Dichiarazione</button>`:''}</span></h2>`+
       (op?gk:[]).map(k=>{
         const p=data.presenze[k], d=parse(k), fut=k>t, sat=d.getDay()===6, c=came(k), pd=paid(k);
-        const by=c?(p.da==='lei'?(M?`segnato da ${esc(herName())}`:'segnato da te'):(M?'':'segnato dalla famiglia')):'';
-        const extra=[p?.nota?esc(p.nota):'',by,c&&data.conti[k]?.importo!=null?eur(data.conti[k].importo):''].filter(Boolean);
+        const by=c?(p.da==='badge'?'con la chiavina':p.da==='lei'?(M?`segnato da ${esc(herName())}`:'segnato da te'):(M?'':'segnato dalla famiglia')):'';
+        const extra=[orari(p),p?.nota?esc(p.nota):'',by,c&&data.conti[k]?.importo!=null?eur(data.conti[k].importo):''].filter(Boolean);
         const vDis=fut||pd, ab=absent(k), lv=leave(k);
         if(lv?.tipo==='malattia')extra.push(certText(lv.cert));
         const payEl=c&&pays(k)?`<span class="pill paid ro${pd?' on':''}">${pd?'✓ Pagato':'Da pagare'}</span>`:`<span class="pill paid ro" style="visibility:hidden${ab||monthly()?';display:none':''}">–</span>`;
@@ -619,7 +620,7 @@ function openRiep(){
     const pr=Object.keys(data.presenze).filter(k=>k.startsWith(g)).length, lg=leaveDays().filter(k=>k.startsWith(g)), all=[...Object.keys(data.presenze).filter(k=>k.startsWith(g)),...lg].sort(), ks=monthDays(g), tot=monthSum(ks), none=!ks.length, allPaid=ks.every(paid), pend=pm.includes(g);
     return `<div class="rmonth"><b>${cap(monthName(g))}</b><span>${none?pr+(pr===1?' presenza':' presenze'):allPaid?'✓ pagato':pend?'da confermare':ended(g)?'non ancora chiuso':'in corso'}</span></div>`+
       (pend?`<div class="ready" style="margin:6px 0 8px"><p><b>Hai ricevuto ${eur(monthSum(ks.filter(k=>!paid(k))))}?</b> Confermalo con la tua firma.</p><button data-conf="${g}">Conferma</button></div>`:'')+
-      all.map(k=>`<div class="rday"><span>${dayLabel(k)}</span><span>${leave(k)?LV[leave(k).tipo]:eurIf(k)}</span></div>`).join('')+(lg.length?`<p class="hint">${leaveCount(lg)}</p>`:'')+
+      all.map(k=>`<div class="rday"><span>${dayLabel(k)}${orari(data.presenze[k])?`<br><small>${orari(data.presenze[k])}</small>`:''}</span><span>${leave(k)?LV[leave(k).tipo]:eurIf(k)}</span></div>`).join('')+(lg.length?`<p class="hint">${leaveCount(lg)}</p>`:'')+
       (none?'':`<div class="rtot"><span>${monthly()?cap(extraName(2))+': ':''}${allPaid||pend?'totale':'totale finora'}</span><span>${eur(tot)}</span></div>`);
   }).join(''):'<p class="empty">Nessuna presenza ancora.</p>')+`<div class="acts"><button class="pri" id="rBack">Indietro</button></div>`);
   $('rBack').onclick=close;
@@ -635,7 +636,7 @@ function openPeriod(per){
   open(`<h2>${title}</h2>`+
     (all.length?ms.map(m=>{const d=all.filter(k=>k.startsWith(m)), n=d.filter(came).length;
       return (ms.length>1||per.length!==7?`<div class="rmonth"><b>${cap(monthName(m))}</b><span>${n} ${n===1?'presenza':'presenze'}</span></div>`:'')+
-        d.map(k=>`<div class="rday"><span>${dayLabel(k)}${leave(k)?.cert?`<br><small>n. ${esc(leave(k).cert)}</small>`:''}</span><span>${leave(k)?LV[leave(k).tipo]:eurIf(k)}</span></div>`).join('')}).join('')+
+        d.map(k=>`<div class="rday"><span>${dayLabel(k)}${leave(k)?.cert?`<br><small>n. ${esc(leave(k).cert)}</small>`:orari(data.presenze[k])?`<br><small>${orari(data.presenze[k])}</small>`:''}</span><span>${leave(k)?LV[leave(k).tipo]:eurIf(k)}</span></div>`).join('')}).join('')+
       `<div class="rtot"><span>Totale: ${ks.length} ${ks.length===1?'presenza':'presenze'}</span><span>${monthSum(ks)?eur(monthSum(ks)):''}</span></div>${lg.length?`<p class="hint" style="margin-top:0">${leaveCount(lg)}</p>`:''}`
      :'<p class="empty">Nessuna presenza in questo periodo.</p>')+
     `<div class="acts pbot"><button class="pri" id="pClose">Chiudi</button></div>`);
@@ -656,6 +657,8 @@ function openEdit(k){
   open(`<h2>${cap(GG[d.getDay()])} ${d.getDate()} ${MESI[d.getMonth()]} ${d.getFullYear()}</h2>
     ${p?'':`<p class="hint">${leave(k)?`Segnata in ${leave(k).tipo}.`:absent(k)?'Segnata come non venuta.':'Questo giorno non è segnato.'} Per scrivere una nota, segnalo prima come “venuta”.</p>${M?`<div class="acts"><button class="sec" id="eCame">È venuta</button><button class="sec" id="eAbs">${absent(k)?'Togli l’assenza':'Non è venuta'}</button></div>${monthly()?`<div class="acts">${leave(k)?`<button class="sec" data-lv="${esc(leave(k).id)}">Modifica ${leave(k).tipo}</button>`:'<button class="sec" id="eFer">Ferie</button><button class="sec" id="eMal">Malattia</button>'}</div>`:''}`:''}`}
     ${p?`<label for="eNota">Nota</label><textarea id="eNota" placeholder="Es. solo la mattina"></textarea>`:''}
+    ${p&&M&&(orari(p)||data.config.timbrature)?`<div class="two"><div><label for="eIn">Entrata</label><input id="eIn" type="time"></div><div><label for="eOut">Uscita</label><input id="eOut" type="time"></div></div>`:''}
+    ${p&&!M&&orari(p)?`<p class="hint">${cap(orari(p))}</p>`:''}
     ${p&&M?`<label for="eImp">Importo per questo giorno (€)</label><input id="eImp" type="number" inputmode="decimal" min="0" step="0.5"><p class="hint">Compenso normale per questa data: ${eur(baseAmt(k))}.${monthly()&&!pays(k)?' È compresa nello stipendio mensile.':''}</p>`:''}
     ${p&&!M&&pays(k)?`<p class="hint">Importo: ${eur(amount(k))}${paid(k)?' · pagato':''}</p>`:''}
     ${p&&M&&!paid(k)?'<div class="acts"><button class="sec" id="eNot">Non è venuta</button></div>':''}
@@ -666,13 +669,15 @@ function openEdit(k){
     change(x=>{if(x.conti[k]?.pagato)return false;delete x.presenze[k];delete x.conti[k];x.config.assenze={...(x.config.assenze||{}),[k]:stamp()}},`Assenza ${k}`,`Segnato ${lab}: non venuta`,
       ()=>change(x=>{x.presenze[k]=op;if(oc)x.conti[k]=oc;dropAbs(x,k)},`Rimesso ${k}`))};
   if($('eAbs'))$('eAbs').onclick=()=>{close();toggle(k,'abs')};if(!p)return;
-  $('eNota').value=p.nota||'';if($('eImp'))$('eImp').value=amount(k);
+  $('eNota').value=p.nota||'';if($('eIn')){$('eIn').value=HM(p.in);$('eOut').value=HM(p.out)}if($('eImp'))$('eImp').value=amount(k);
   $('eSave').onclick=()=>{
     const nota=$('eNota').value.trim().slice(0,300);
+    const ei=$('eIn')?HM($('eIn').value):null, eo=$('eOut')?HM($('eOut').value):null;
     let imp=null;
     if($('eImp')){const v=parseFloat(String($('eImp').value).replace(',','.'));if(isFinite(v)&&v>=0)imp=v}
     close();
-    change(x=>{if(!x.presenze[k])return false;x.presenze[k].nota=nota;
+    change(x=>{const q=x.presenze[k];if(!q)return false;q.nota=nota;
+      if(ei!=null&&(ei!==HM(p.in)||eo!==HM(p.out))){q.in=ei;q.out=eo;q.mano=1}
       if(imp!=null){const c={...(x.conti[k]||{}),data:k};if(imp===baseAmt(k))delete c.importo;else c.importo=imp;
         if(Object.keys(c).length>1)x.conti[k]=c;else delete x.conti[k]}},`Modifica ${k}`,'Salvato');
   };
@@ -1048,9 +1053,40 @@ function showSetup(){
   $('kShow').onclick=()=>{const i=$('kTok');i.type=i.type==='password'?'text':'password'};
 }
 
+/* ---------- badge reader: it writes one small file a day, timbrature/2027/2027-01-09.json = {in,out} ----------
+   config.timbrature[day] = version already taken in, so a day the family removes does not come back */
+const HM=v=>/^([01]\d|2[0-3]):[0-5]\d$/.test(v||'')?v:'';
+const orari=p=>[HM(p?.in)&&`entrata ${p.in.replace(/^0/,'')}`,HM(p?.out)&&`uscita ${p.out.replace(/^0/,'')}`].filter(Boolean).join(' · ');
+async function pullBadge(){
+  const repo=conn.repo, t=iso(today()), d=today();d.setDate(d.getDate()-60);
+  const from=[iso(d),data.config.inizio||'','2027-01-01'].sort().pop(), news=[];
+  const get=async path=>{const r=await fetch(api(path)+'?t='+Date.now(),{headers:H(),cache:'no-store'});return r.ok?r.json():null};
+  for(const y of new Set([from.slice(0,4),t.slice(0,4)])){
+    if(y>t.slice(0,4))continue;
+    const l=await get('timbrature/'+y);if(!Array.isArray(l))continue;
+    for(const f of l){const k=f.name.slice(0,10);
+      if(!/^\d{4}-\d\d-\d\d\.json$/.test(f.name)||k<from||k>t||closed(k.slice(0,7))||(data.config.timbrature||{})[k]===f.sha)continue;
+      const j=await get(`timbrature/${y}/${f.name}`);if(!j?.content)continue;
+      let o;try{o=JSON.parse(b64d(j.content))}catch(e){continue}
+      if(HM(o.in))news.push({k,sha:j.sha,in:HM(o.in),out:HM(o.out)});
+    }
+  }
+  if(!news.length||repo!==conn.repo||busy)return;
+  busy++;
+  try{await commit(x=>{
+    const seen={...(x.config.timbrature||{})};
+    news.forEach(n=>{const p=x.presenze[n.k];
+      if((x.config.chiusi||{})[n.k.slice(0,7)])return;
+      if(p){if(!p.mano){p.in=n.in;p.out=n.out}}
+      else if(!seen[n.k]){x.presenze[n.k]={data:n.k,nota:'',da:'badge',at:stamp(),in:n.in,out:n.out};dropAbs(x,n.k)}
+      seen[n.k]=n.sha});
+    for(const k in seen)if(k<from)delete seen[k];
+    x.config.timbrature=seen;
+  },'Timbrature')}finally{busy--}
+}
 async function refresh(){
   if(!conn.token||busy)return;
-  try{await pull();netErr='';loaded=true}catch(e){netErr=e.message||'Non riesco a collegarmi a GitHub.';loaded=true}
+  try{await pull();await pullBadge();netErr='';loaded=true}catch(e){netErr=e.message||'Non riesco a collegarmi a GitHub.';loaded=true}
   render();
 }
 // family app: which archives does this key open? Names come from the archives themselves
