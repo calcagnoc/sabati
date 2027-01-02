@@ -44,6 +44,7 @@ header h1{font-size:clamp(26px,6vw,36px);font-weight:700}
 .role{margin:10px 0 0;font-size:14px;opacity:.9}
 .today{margin-top:18px;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;background:color-mix(in srgb,var(--skyink) 10%,transparent);border-radius:14px;padding:4px 14px;font-weight:500}
 .today button{font-weight:600;text-decoration:underline;text-underline-offset:3px;flex:none}
+.quick small{display:block;font-size:15px;font-weight:500;margin-top:2px}
 .quick.no{margin-top:10px;background:transparent;color:var(--skyink);border:2px solid color-mix(in srgb,var(--skyink) 45%,transparent)}
 .quick[disabled]{background:color-mix(in srgb,var(--skyink) 18%,transparent);color:var(--skyink);cursor:default}
 </style>
@@ -356,7 +357,7 @@ function render(){
   if(!loaded&&!ks.length){q.style.display='';q.disabled=true;q.textContent='Caricamento…';qn.style.display=tl.style.display='none'}
   else if(!M){
     if(came(t)){q.disabled=true;q.textContent='✓ Oggi segnato'}
-    else{q.disabled=false;q.textContent=`Sono venuta oggi · ${cap(GG[qd.getDay()])} ${qd.getDate()} · ${eur(rateAt(t))}`}
+    else{q.disabled=false;q.innerHTML=`<span>Sono venuta oggi<small>${cap(GG[qd.getDay()])} ${qd.getDate()} ${cap(MESI[qd.getMonth()])} · ${eur(rateAt(t)).replace(' ','&nbsp;')}</small></span>`}
   }else{
     // family: the two buttons are there only on a working day that is not marked yet
     const c=came(t), a=absent(t), ask=!c&&!a&&isWork(now);
@@ -374,14 +375,14 @@ function render(){
     if(justMarked&&came(justMarked)){
       const jd=parse(justMarked);
       $('list').innerHTML=`<div class="okcard"><div class="big">✓</div><p><b>Segnato: ${GG[jd.getDay()]} ${jd.getDate()} ${MESI[jd.getMonth()]}</b><br>${eur(amount(justMarked))}</p>
-        <button class="pri" id="okBtn">Ok</button>${paid(justMarked)?'':'<button class="undo" id="okUndo">Ho sbagliato, annulla</button>'}</div>
+        <button class="pri" id="okBtn">Conferma</button>${paid(justMarked)?'':'<button class="undo" id="okUndo">Ho sbagliato, annulla</button>'}</div>
         <button class="leibtn" id="riepBtn">Vedi riepilogo</button>`;
       $('okBtn').onclick=()=>{justMarked='';render();openRiep()};
       $('riepBtn').onclick=openRiep;
       if($('okUndo'))$('okUndo').onclick=()=>{const k=justMarked;justMarked='';if(came(k)&&!paid(k))toggle(k,'v');else render()};
     }else{
       justMarked='';
-      $('list').innerHTML=(absent(t)?`<p class="empty" style="padding-bottom:0">Oggi risulta: <b>non venuta</b> (segnato dalla famiglia).</p>`:'')+`<button class="leibtn" id="riepBtn">Vedi riepilogo</button>`;
+      $('list').innerHTML=`<button class="leibtn" id="riepBtn">Vedi riepilogo</button>`;
       $('riepBtn').onclick=openRiep;
     }
   }else if(filter==='paid'){
