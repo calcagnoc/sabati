@@ -1,0 +1,80 @@
+<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Lettore PRESENZE</title><link rel="icon" href="../icon2-192.png">
+<style>
+:root{--ink:#10223a;--mute:#566579;--line:#d3e0ea;--card:#f2f7fb;--sky:#4fb3e8;--or:#ff7a1a;--ok:#1a7f45;--no:#b3261e}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:#fff;font:17px/1.5 Inter,system-ui,sans-serif}
+header{background:var(--sky);padding:26px 0}.wrap{max-width:680px;margin:0 auto;padding:0 18px}h1{font-size:32px;margin:0;line-height:1.2}header p{margin:6px 0 0}
+section{padding:26px 0;border-bottom:1px solid var(--line)}h2{font-size:22px;margin:0 0 8px}p{margin:8px 0}.mute{color:var(--mute);font-size:15px}
+label{display:block;font-weight:600;margin:14px 0 6px}input[type=text],input[type=password]{width:100%;font:inherit;padding:12px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
+input:focus-visible,button:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+button{font:inherit;font-weight:600;line-height:1.2;min-height:50px;padding:0 22px;border:0;border-radius:14px;background:var(--or);color:#fff;cursor:pointer;margin-top:12px}button.sec{background:var(--card);color:var(--ink);border:2px solid var(--line)}button[disabled]{opacity:.5;cursor:default}
+.chk{display:flex;gap:10px;align-items:center;font-weight:500}.chk input{width:22px;height:22px;accent-color:var(--or)}
+ul.st{list-style:none;padding:0;margin:14px 0 0}ul.st li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}.si{color:var(--ok);font-weight:600}.no{color:var(--no);font-weight:600}
+#msg{min-height:26px;font-weight:600}a{color:#0b6aa2}ol{padding-left:22px;margin:8px 0}li{margin:4px 0}
+</style>
+<script type="module" src="install-button.js"></script></head><body>
+<header><div class="wrap"><h1>Lettore PRESENZE</h1><p>Installa il programma sul lettore e collegalo al Wi-Fi. Serve Chrome o Edge sul PC.</p></div></header>
+<main class="wrap">
+<section><h2>1. Collega i pezzi</h2><p>Il lettore di chiavine va nella presa <b>rossa (PORT.A)</b> del Core2. Poi collega il Core2 al PC con il cavo USB-C.</p></section>
+<section><h2>2. Installa il programma</h2>
+<p>La finestra che si apre è in inglese:</p><ol><li>scegli la porta (di solito contiene <b>USB</b> o <b>CH9102</b>) e tocca <b>Connetti</b>;</li><li>tocca <b>Install</b>;</li><li>se chiede <b>Erase device</b>, la prima volta metti la spunta. Per un aggiornamento lasciala vuota, così restano chiavine e impostazioni;</li><li>aspetta un paio di minuti senza staccare il cavo, poi chiudi la finestra.</li></ol>
+<esp-web-install-button manifest="manifest.json"><button slot="activate">Installa il programma</button><p slot="unsupported" class="no">Questo browser non può farlo: apri la pagina con Chrome o Edge sul PC.</p><p slot="not-allowed" class="no">La pagina deve essere aperta in https.</p></esp-web-install-button>
+<p class="mute">Se nell’elenco non compare nessuna porta, prova un altro cavo: alcuni servono solo per la ricarica.</p></section>
+<section><h2>3. Impostazioni</h2><p>I dati passano solo dal cavo USB al lettore: questa pagina non li salva e non li manda altrove.</p>
+<button id="apri">Collegati al lettore</button><p id="msg" role="status"></p>
+<form id="f" style="display:none" autocomplete="off">
+<label for="ssid">Nome del Wi-Fi</label><input type="text" id="ssid" maxlength="32" autocapitalize="off" spellcheck="false"><p class="mute">Serve la rete a 2,4 GHz.</p>
+<label for="pass">Password del Wi-Fi</label><input type="password" id="pass" maxlength="63" autocomplete="off">
+<label for="key">Chiave GitHub del lettore</label><input type="password" id="key" autocomplete="off" spellcheck="false" placeholder="github_pat_…"><p class="mute">Una chiave solo per il lettore, con accesso a sabati-dati, sabati-dati-2 e sabati-dati-3. <a target="_blank" rel="noopener" href="https://github.com/settings/personal-access-tokens/new?name=PRESENZE+lettore&amp;target_name=calcagnoc&amp;expires_in=none&amp;contents=write">Creala qui</a></p>
+<label for="pin">PIN per le impostazioni del lettore (da 4 a 6 cifre)</label><input type="password" id="pin" inputmode="numeric" maxlength="6" autocomplete="off">
+<label class="chk"><input type="checkbox" id="uscita" checked> Registra anche l’uscita</label>
+<button>Invia al lettore</button><p class="mute">Le caselle lasciate vuote non cambiano quello che c’è già.</p></form>
+<ul class="st" id="st"></ul></section>
+<section style="border:0"><h2>4. Associa le chiavine</h2><p>Si fa sullo schermo del lettore: tieni il dito premuto 3 secondi, scrivi il PIN, tocca <b>Associa una chiavina</b>, scegli la persona e avvicina la sua chiavina.</p></section>
+</main>
+<script>
+const $=i=>document.getElementById(i), msg=(t,c)=>{$('msg').textContent=t;$('msg').className=c||''};
+let port=null,writer=null,timer=0,visto=0,info=null;
+const manda=async o=>{if(writer)await writer.write(new TextEncoder().encode('PRZ '+JSON.stringify(o)+'\n'))};
+const ARC=c=>c===200?['collegata','si']:c===0?['in attesa','']:c===401?['chiave non valida','no']:c===403||c===404?['la chiave non apre il suo archivio','no']:['non raggiungibile','no'];
+function riga(n,t,c){const l=document.createElement('li'),a=document.createElement('span'),b=document.createElement('span');a.textContent=n;b.textContent=t;b.className=c||'';l.append(a,b);return l}
+function arrivato(o){
+  visto=Date.now();
+  if(o.t==='errore')return msg(o.m,'no');
+  if(o.t==='salvato'){['pass','key','pin'].forEach(i=>$(i).value='');return msg('Salvato. Controlla qui sotto che diventi tutto verde.','si')}
+  if(o.t!=='info')return;
+  info=o;
+  if($('f').style.display==='none'){$('f').style.display='';$('ssid').value=o.ssid||'';$('uscita').checked=o.uscita;msg('Lettore collegato.','si')}
+  $('pin').placeholder=o.pin?'già impostato':'';$('key').placeholder=o.conf?'già impostata':'github_pat_…';
+  $('st').replaceChildren(riga('Programma','versione '+o.fw,'si'),riga('Lettore di chiavine',o.lettore?'collegato':'non trovato: controlla il cavetto nella presa rossa',o.lettore?'si':'no'),
+    riga('Wi-Fi',o.wifi?'collegato a '+o.ssid:o.ssid?'non collegato a '+o.ssid:'da impostare',o.wifi?'si':'no'),riga('Ora',o.ora?'giusta':'in attesa del Wi-Fi',o.ora?'si':''),
+    ...o.persone.map((p,i)=>riga(p.nome||'Persona '+(i+1),...(o.conf?ARC(p.cod):['chiave da impostare','']))),riga('Chiavine associate',String(o.chiavine),o.chiavine?'si':''),riga('Timbrature da inviare',String(o.inviare)));
+}
+async function leggi(){
+  const dec=new TextDecoder();let buf='';
+  while(port?.readable){const r=port.readable.getReader();
+    try{for(;;){const{value,done}=await r.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;
+      while((i=buf.indexOf('\n'))>=0){const l=buf.slice(0,i).trim();buf=buf.slice(i+1);if(l.startsWith('PRZ '))try{arrivato(JSON.parse(l.slice(4)))}catch(e){}}}
+      if(buf.length>20000)buf=''}
+    catch(e){}finally{r.releaseLock()}
+    if(!port?.connected&&port?.connected!==undefined)break}
+  chiuso();
+}
+function chiuso(){clearInterval(timer);port=null;writer=null;$('apri').style.display='';$('f').style.display='none';$('st').replaceChildren();if(!$('msg').classList.contains('no'))msg('Lettore scollegato.')}
+$('apri').onclick=async()=>{
+  if(!('serial' in navigator))return msg('Apri questa pagina con Chrome o Edge sul PC.','no');
+  try{port=await navigator.serial.requestPort()}catch(e){return}
+  try{await port.open({baudRate:115200});await port.setSignals({dataTerminalReady:false,requestToSend:false}).catch(()=>{})}
+  catch(e){port=null;return msg('La porta è occupata: chiudi la finestra dell’installazione, oppure stacca e riattacca il cavo.','no')}
+  writer=port.writable.getWriter();visto=0;const da=Date.now();$('apri').style.display='none';msg('Aspetto la risposta del lettore…');leggi();
+  const giro=()=>{manda({c:'info'}).catch(()=>{});if(!visto&&Date.now()-da>20000)msg('Il lettore non risponde. Il programma è installato? Prova a staccare e riattaccare il cavo.','no')};
+  giro();timer=setInterval(giro,2000);
+};
+$('f').onsubmit=async e=>{e.preventDefault();
+  const o={c:'conf',uscita:$('uscita').checked}, ssid=$('ssid').value.trim(), pass=$('pass').value, key=$('key').value.replace(/\s+/g,''), pin=$('pin').value.trim();
+  if(pass&&ssid){o.ssid=ssid;o.pass=pass}if(key)o.key=key;if(pin)o.pin=pin;
+  if(pin&&!/^\d{4,6}$/.test(pin))return msg('Il PIN ha da 4 a 6 cifre.','no');
+  if(ssid&&!pass&&ssid!==info?.ssid)return msg('Scrivi anche la password del Wi-Fi.','no');
+  if(!info?.conf&&!(o.ssid&&key&&pin))return msg('La prima volta servono Wi-Fi, chiave e PIN.','no');
+  msg('Invio…');await manda(o)};
+</script></body></html>

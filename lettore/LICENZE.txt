@@ -1,0 +1,5 @@
+Questa cartella contiene:
+- ESP Web Tools 10.5.2 (esphome, Apache License 2.0) https://github.com/esphome/esp-web-tools
+- lettore.bin, compilato con arduino-esp32 2.0.17 (LGPL 2.1), M5Unified e M5GFX 0.3.3 (MIT), ArduinoJson 7.4.2 (MIT), MFRC522_I2C (pubblico dominio / kkloesener)
+- caratteri Outfit e Inter (SIL Open Font License 1.1), certificati radice Mozilla (MPL 2.0)
+I sorgenti del lettore sono in sorgenti-lettore.zip.
