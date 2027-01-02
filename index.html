@@ -34,7 +34,11 @@ header h1{font-size:clamp(26px,6vw,36px);font-weight:700}
 .due .num{font-size:clamp(48px,14vw,72px);font-weight:700}
 .due .num.zero{opacity:.7}
 .stats{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;background:color-mix(in srgb,var(--skyink) 10%,transparent);border-radius:14px;padding:10px 12px 10px 16px}
-.stats div{display:flex;align-items:baseline;gap:8px}
+.stats button{display:flex;align-items:baseline;gap:8px;padding:0}
+.stats button span{text-decoration:underline;text-underline-offset:3px}
+.ptop{display:flex;justify-content:space-between;align-items:center;gap:10px;position:sticky;top:-22px;background:var(--bg);padding:6px 0;margin-top:-6px}
+.panel .ptop h2{margin:0}
+.xbtn{flex:none;width:44px;height:44px;border-radius:50%;background:var(--card);font-size:18px}
 .stats b{font:600 28px/1.2 Outfit,sans-serif}
 .stats span{font-size:16px;font-weight:500}
 .stats select{font:600 16px Inter,sans-serif;min-height:44px;max-width:62%;border-radius:12px;border:2px solid color-mix(in srgb,var(--skyink) 30%,transparent);background:var(--bg);color:var(--ink);padding:0 10px}
@@ -50,7 +54,7 @@ header h1{font-size:clamp(26px,6vw,36px);font-weight:700}
   <div class="wrap">
     <div class="top"><h1 id="title">PRESENZE</h1><button class="gear" id="openSet" aria-label="Impostazioni">⚙</button></div>
     <div class="due"><small>Ancora da pagare</small><div class="num" id="due">€ 0</div><small id="dueNote" style="margin-top:6px"></small></div>
-    <div class="stats"><div><b id="sNum">0</b><span id="sNumL">presenze</span></div><select id="sPer" aria-label="Periodo delle presenze"></select></div>
+    <div class="stats"><button id="sOpen" aria-label="Vedi i giorni"><b id="sNum">0</b><span id="sNumL">presenze</span></button><select id="sPer" aria-label="Periodo delle presenze"></select></div>
     <div class="today" id="todayL" style="display:none"></div>
     <button class="quick" id="quick" disabled>Caricamento…</button>
     <button class="quick no" id="quickNo" style="display:none"></button>
@@ -509,7 +513,22 @@ function openRiep(){
   $('rBack').onclick=close;
   panel.querySelectorAll('[data-conf]').forEach(b=>b.onclick=()=>openConfirm(b.dataset.conf));
 }
-$('sPer').onchange=e=>{period=e.target.value;render()};
+$('sPer').onchange=e=>{period=e.target.value;render();openPeriod()};
+$('sOpen').onclick=openPeriod;
+// the days of the period chosen in the menu
+function openPeriod(){
+  const per=$('sPer').value, ks=Object.keys(data.presenze).filter(k=>per==='all'||k.startsWith(per)).sort();
+  const ms=[...new Set(ks.map(k=>k.slice(0,7)))].reverse();
+  const title=per==='all'?'Tutte le presenze':per.length===4?`Presenze del ${per}`:cap(monthName(per));
+  open(`<div class="ptop"><h2>${title}</h2><button class="xbtn" id="pX" aria-label="Chiudi">✕</button></div>`+
+    (ks.length?ms.map(m=>{const d=ks.filter(k=>k.startsWith(m));
+      return (ms.length>1||per.length!==7?`<div class="rmonth"><b>${cap(monthName(m))}</b><span>${d.length} ${d.length===1?'presenza':'presenze'}</span></div>`:'')+
+        d.map(k=>`<div class="rday"><span>${dayLabel(k)}</span><span>${eur(amount(k))}</span></div>`).join('')}).join('')+
+      `<div class="rtot"><span>Totale: ${ks.length} ${ks.length===1?'presenza':'presenze'}</span><span>${eur(monthSum(ks))}</span></div>`
+     :'<p class="empty">Nessuna presenza in questo periodo.</p>')+
+    `<div class="acts"><button class="pri" id="pClose">Chiudi</button></div>`);
+  $('pX').onclick=$('pClose').onclick=close;
+}
 $('fAll').onclick=()=>setFilter('all');$('fDue').onclick=()=>setFilter('due');$('fPaid').onclick=()=>setFilter('paid');
 function setFilter(f){filter=f;$('fAll').setAttribute('aria-pressed',f==='all');$('fDue').setAttribute('aria-pressed',f==='due');$('fPaid').setAttribute('aria-pressed',f==='paid');render()}
 $('more').onclick=()=>{weeksBack+=12;render()};
