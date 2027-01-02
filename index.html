@@ -888,10 +888,11 @@ $('openSet').onclick=()=>{
     <label>Link per il suo telefono</label>
     <p class="hint" style="margin-top:0">Mandalo solo a lei: aperto una volta, collega la sua app. Contiene la chiave.</p>
     <div class="acts"><button class="sec" id="sLink">Copia il link</button><a class="sec" id="sWa" style="flex:1;border-radius:14px;font-weight:600;display:flex;align-items:center;justify-content:center;min-height:44px;color:inherit;text-decoration:none" href="https://wa.me/?text=${encodeURIComponent('Ecco la tua app per segnare le presenze. Aprila una volta e poi aggiungila alla schermata Home: '+link)}" target="_blank" rel="noopener">Invia su WhatsApp</a></div>
-    <label>Codice QR da inquadrare</label>
-    <p class="hint" style="margin-top:0">Si apre il codice sullo schermo: lo inquadri con la fotocamera dell'altro telefono e l'app si collega.</p>
-    <div class="acts"><button class="sec" id="sQrLei">Per il suo telefono</button><button class="sec" id="sQrMe">Per un mio telefono</button></div>
+    <div class="acts"><button class="sec" id="sQrLei">Codice QR per il suo telefono</button></div>
     </div>
+    <label>Collega un mio telefono</label>
+    <p class="hint" style="margin-top:0">Si apre un codice: inquadralo con la fotocamera del tuo telefono e l’app si collega, con tutte le persone.</p>
+    <div class="acts"><button class="sec" id="sQrMe">Mostra il codice QR</button></div>
     <label for="sFam">Chiave della famiglia</label>
     <p class="hint" style="margin-top:0" id="sFamH">Per gestire più persone, incolla una chiave che apre tutti gli archivi (sabati-dati, sabati-dati-2, sabati-dati-3). Non mandarla a nessuno.</p>
     <div class="key"><input id="sFam" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…"><button class="sec" id="sFamOk" style="border-radius:12px;padding:0 14px">Salva</button></div>
