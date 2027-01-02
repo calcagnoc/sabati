@@ -100,6 +100,7 @@ header h1{font-size:clamp(26px,6vw,36px);font-weight:700}
 .lcard{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;margin-top:10px;background:var(--card);border-radius:14px;padding:12px 14px;min-height:56px}
 .lcard b{display:block;font-weight:600}.lcard i{display:block;font-style:normal;font-size:14px;color:var(--mute);overflow-wrap:anywhere}.lcard u{flex:none;font-weight:600;text-underline-offset:3px}
 .lhead{font:600 20px Outfit,sans-serif;margin:22px 0 0}
+.lcard.ferie b{font-size:17px}
 .okcard{margin-top:18px;background:var(--card);border-radius:18px;padding:22px 18px;text-align:center}
 .okcard .big{font-size:44px;line-height:1;color:#1f9e55}
 .okcard p{margin:10px 0 16px;font-size:18px}
@@ -348,6 +349,15 @@ const waReminder=ms=>{const names=ms.map(m=>MESI[+m.slice(5)-1]);
   const mesi=names.length>1?names.slice(0,-1).join(', ')+' e '+names[names.length-1]:names[0];
   const txt=`Ciao${herName()==='lei'?'':' '+herName()}, quando puoi, apri l'app PRESENZE e conferma il pagamento di ${mesi}. Se non vedi «Hai un pagamento da confermare», chiudi del tutto l'app e riaprila. Grazie`;
   return `https://wa.me/${waNumber()}?text=${encodeURIComponent(txt)}`};
+// national holidays (with Easter Monday; 4 October since 2026): nobody is expected and no leave is used
+function festa(k){
+  const y=+k.slice(0,4), md=k.slice(5);
+  if(['01-01','01-06','04-25','05-01','06-02','08-15','11-01','12-08','12-25','12-26'].includes(md)||md==='10-04'&&y>=2026)return true;
+  const a=y%19,b=y/100|0,c=y%100,h=(19*a+b-(b/4|0)-((b-((b+8)/25|0)+1)/3|0)+15)%30,l=(32+2*(b%4)+2*(c/4|0)-h-c%4)%7,m=(a+11*h+22*l)/451|0,z=h+l-7*m+114;
+  const e=new Date(y,(z/31|0)-1,z%31+1);if(k===iso(e))return true;e.setDate(e.getDate()+1);return k===iso(e);
+}
+// presences only from the badge reader: starts by itself at her first swipe, or from the settings
+const soloLettore=()=>!!data.config.lettore;
 // past working days nobody marked, in months still open; oldest first
 /* ---------- holidays and sick leave (who has a monthly salary) ----------
    config.assenze[day] = a date (simply "did not come") or {tipo,id,da,at,cert}: one id for each period */
@@ -355,7 +365,7 @@ const LV={ferie:'Ferie',malattia:'Malattia'};
 const leave=k=>{const a=(data.config.assenze||{})[k];return a&&typeof a==='object'&&LV[a.tipo]&&!came(k)?a:null};
 const leaveDays=()=>Object.keys(data.config.assenze||{}).filter(leave).sort();
 function periods(){
-  const m={};leaveDays().forEach(k=>{const a=leave(k);(m[a.id]??={id:a.id,tipo:a.tipo,cert:a.cert||'',days:[]}).days.push(k)});
+  const m={};leaveDays().forEach(k=>{const a=leave(k);(m[a.id]??={id:a.id,tipo:a.tipo,cert:a.cert||'',auto:a.da==='auto',days:[]}).days.push(k)});
   return Object.values(m).sort((a,b)=>a.days[0]<b.days[0]?1:-1);
 }
 const dm=k=>{const d=parse(k);return `${d.getDate()} ${MESI[d.getMonth()]}`};
@@ -365,6 +375,16 @@ const noCert=()=>periods().filter(p=>p.tipo==='malattia'&&!p.cert);
 const leaveCount=ks=>Object.keys(LV).map(t=>{const n=ks.filter(k=>leave(k)?.tipo===t).length;return n?`${LV[t]}: ${n} ${n===1?'giorno':'giorni'}`:''}).filter(Boolean).join(' · ');
 function openLeave(tipo,o={}){
   const old=o.id?periods().find(p=>p.id===o.id):null, t=iso(today()), sick=tipo==='malattia';
+  if(old&&!manager()){
+    if(!sick||old.cert)return;
+    open(`<h2>Malattia</h2><p class="hint">${cap(span(old.days))}</p><label for="vC">Numero del certificato</label><input id="vC" inputmode="numeric" autocomplete="off" maxlength="40">
+      <p class="hint">È il numero di protocollo (PUC) che ti dà il medico. Controllalo bene: dopo non puoi cambiarlo.</p>
+      <div class="acts"><button class="sec" id="vNo">Chiudi</button><button class="pri" id="vOk">Salva</button></div>`);
+    $('vNo').onclick=close;
+    $('vOk').onclick=()=>{const c=$('vC').value.trim().slice(0,40);if(!c)return;close();
+      change(x=>{const z={...(x.config.assenze||{})};for(const k in z)if(z[k]&&z[k].id===old.id)z[k]={...z[k],cert:c};x.config.assenze=z},'Certificato','Numero del certificato salvato').then(ok=>{if(ok)notify(`${herName()} ha aggiornato ferie o assenze: apri l’app`,'calendar')})};
+    return;
+  }
   const a0=old?old.days[0]:(o.day||t), b0=old?old.days[old.days.length-1]:a0;
   open(`<h2>${LV[tipo]}</h2>
     <label for="vA">Dal</label><input id="vA" type="date" value="${a0}">
@@ -373,6 +393,7 @@ function openLeave(tipo,o={}){
     ${sick?`<label for="vC">Numero del certificato</label><input id="vC" inputmode="numeric" autocomplete="off" maxlength="40">
     <p class="hint">È il numero di protocollo (PUC) che ti dà il medico. Se non c’è ancora, salva lo stesso e aggiungilo dopo. Non scrivere che malattia è.</p>`:''}
     <div class="acts"><button class="sec" id="vNo">Annulla</button><button class="pri" id="vOk">Salva</button></div>
+    ${manager()?'':'<p class="hint">Controlla bene le date: dopo il salvataggio può cambiarle solo la famiglia.</p>'}
     ${old?`<div class="acts"><button class="sec danger" id="vDel">Cancella ${sick?'questa malattia':'queste ferie'}</button></div>`:''}`);
   if(sick)$('vC').value=old?.cert||'';
   const pick=()=>{
@@ -381,13 +402,14 @@ function openLeave(tipo,o={}){
     const days=[],was=[],other=[];let n=0;
     for(const d=parse(a);iso(d)<=b;d.setDate(d.getDate()+1)){
       if(++n>370)return {err:'Il periodo è troppo lungo: controlla le date.'};
-      const k=iso(d);if(!isWork(d)||k<(data.config.inizio||''))continue;
-      const l=leave(k);if(came(k))was.push(k);else if(l&&l.id!==old?.id)other.push(k);else days.push(k)}
+      const k=iso(d);if(!isWork(d)||festa(k)||k<(data.config.inizio||'')||!sick&&extraDays().includes(d.getDay()))continue;
+      const l=leave(k);if(came(k))was.push(k);else if(l&&l.id!==old?.id&&l.da!=='auto')other.push(k);else days.push(k)}
     return {days,was,other};
   };
+  const resta=ds=>{const y=+ds[0].slice(0,4), f=ferieAnno(y);if(!f)return '';const is=k=>+k.slice(0,4)===y, n=f.resto+(old?.days||[]).filter(is).length-ds.filter(k=>{const l=leave(k);return is(k)&&!(l?.da==='auto'&&l.id!==old?.id)}).length;return n>=0?`Dopo ne restano ${n}.`:`Attenzione: superi le ferie di ${gg(-n)}.`};
   const ui=()=>{const q=pick();
     $('vH').textContent=q.err||[q.days.length?`${q.days.length} ${q.days.length===1?'giorno':'giorni'} di lavoro: ${q.days.slice(0,8).map(k=>`${GG[parse(k).getDay()].slice(0,3)} ${parse(k).getDate()}`).join(', ')}${q.days.length>8?'…':''}.`:'Nessun giorno di lavoro in queste date.',
-      q.was.length?`Già segnata come venuta: ${q.was.map(dm).join(', ')}.`:'',q.other.length?`Già in ferie o malattia: ${q.other.map(dm).join(', ')}.`:''].filter(Boolean).join(' ');
+      q.was.length?`Già segnata come venuta: ${q.was.map(dm).join(', ')}.`:'',q.other.length?`Già in ferie o malattia: ${q.other.map(dm).join(', ')}.`:'',!sick&&q.days?.length?resta(q.days):''].filter(Boolean).join(' ');
     $('vOk').disabled=!!q.err||!q.days.length;$('vOk').style.opacity=$('vOk').disabled?.5:1};
   $('vA').onchange=()=>{if($('vB').value<$('vA').value)$('vB').value=$('vA').value;ui()};$('vB').onchange=ui;ui();
   $('vNo').onclick=close;
@@ -398,17 +420,31 @@ function openLeave(tipo,o={}){
     const rec={tipo,id:old?.id||'a'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),da:manager()?'casa':'lei',at:stamp()};
     if(sick)rec.cert=$('vC').value.trim().slice(0,40);
     const back=JSON.parse(JSON.stringify(data.config.assenze||{}));close();justMarked='';
-    change(x=>put(x,rec.id,q.days,rec),`Assenza ${q.days[0]}`,`${LV[tipo]}: ${span(q.days)}`,()=>change(x=>{x.config.assenze=back},'Annullata assenza')).then(ok=>{if(ok)tell()})};
+    change(x=>put(x,rec.id,q.days,rec),`Assenza ${q.days[0]}`,`${LV[tipo]}: ${span(q.days)}`,manager()?()=>change(x=>{x.config.assenze=back},'Annullata assenza'):null).then(ok=>{if(ok)tell()})};
   if(old)$('vDel').onclick=()=>{const back=JSON.parse(JSON.stringify(data.config.assenze||{}));close();
     change(x=>put(x,old.id,[],null),`Tolta assenza ${old.days[0]}`,`${LV[tipo]}: cancellata`,()=>change(x=>{x.config.assenze=back},'Rimessa assenza')).then(ok=>{if(ok)tell()})};
 }
-const leaveCards=ps=>ps.map(p=>`<button class="lcard" data-lv="${esc(p.id)}"><span><b>${LV[p.tipo]} · ${span(p.days)}</b><i>${p.days.length} ${p.days.length===1?'giorno':'giorni'} di lavoro${p.tipo==='malattia'?' · '+certText(p.cert):''}</i></span><u>Modifica</u></button>`).join('');
+/* holiday account: so many days every 1 January, what is left goes on to the next year.
+   config.ferie = {anno: first year counted, giorni: days per year, avanzo: left over from the year before} */
+const contaFerie=()=>{const f=data.config.ferie;return monthly()&&f&&f.anno&&isFinite(f.giorni)?f:null};
+function ferieAnno(y){
+  const f=contaFerie();if(!f||y<f.anno)return null;
+  const t=iso(today()), all=leaveDays().filter(k=>leave(k).tipo==='ferie'&&!festa(k)&&!extraDays().includes(parse(k).getDay()));
+  let avanzo=f.avanzo||0;
+  for(let a=f.anno;;a++){const q=all.filter(k=>+k.slice(0,4)===a), tot=avanzo+f.giorni;
+    if(a===y)return {anno:a,giorni:f.giorni,avanzo,tot,fatte:q.filter(k=>k<=t).length,future:q.filter(k=>k>t).length,resto:tot-q.length};
+    avanzo=tot-q.length}
+}
+const gg=n=>`${String(n).replace('.',',')} ${n===1?'giorno':'giorni'}`;
+const ferieText=f=>`${gg(f.giorni)} del ${f.anno}${f.avanzo?` ${f.avanzo>0?'+':'−'} ${gg(Math.abs(f.avanzo))} ${f.avanzo>0?'avanzati dal':'in più presi nel'} ${f.anno-1}`:''} · usati ${f.fatte}${f.future?` · già fissati ${f.future}`:''}`;
+const ferieCard=()=>{const f=ferieAnno(today().getFullYear());return f?`<div class="lcard ferie"><span><b>Ferie ${f.anno}: ${f.resto>=0?`${f.resto===1?'resta':'restano'} ${gg(f.resto)}`:`superate di ${gg(-f.resto)}`}</b><i>${ferieText(f)}</i></span></div>`:''};
+const leaveCards=ps=>ps.map(p=>!manager()&&!(p.tipo==='malattia'&&!p.cert)?`<div class="lcard"><span><b>${LV[p.tipo]} · ${span(p.days)}</b><i>${gg(p.days.length)} di lavoro${p.cert?' · '+certText(p.cert):p.auto?' · in automatico':''}</i></span></div>`:`<button class="lcard" data-lv="${esc(p.id)}"><span><b>${LV[p.tipo]} · ${span(p.days)}</b><i>${p.days.length} ${p.days.length===1?'giorno':'giorni'} di lavoro${p.tipo==='malattia'?' · '+certText(p.cert):''}</i></span><u>${manager()?'Modifica':'Aggiungi'}</u></button>`).join('');
 function forgotten(){
   const out=[], y=today();y.setDate(y.getDate()-1);
   const from=data.config.inizio?parse(data.config.inizio):new Date(y.getFullYear(),y.getMonth(),y.getDate()-13);
   for(const d=new Date(y);d>=from&&out.length<60;d.setDate(d.getDate()-1)){
     const k=iso(d), m=k.slice(0,7);
-    if(isWork(d)&&!came(k)&&!absent(k)&&!closed(m)&&!confsFor(m).length)out.push(k);
+    if(isWork(d)&&!festa(k)&&!came(k)&&!absent(k)&&!closed(m)&&!confsFor(m).length)out.push(k);
   }
   return out.reverse();
 }
@@ -463,8 +499,9 @@ function render(){
   $('lvBtns').style.display=!M&&monthly()&&loaded?'':'none';
   if(!loaded&&!ks.length){q.style.display='';q.disabled=true;q.textContent='Caricamento…';qn.style.display=tl.style.display='none'}
   else if(!M){
-    if(came(t)){q.disabled=true;q.textContent='✓ Oggi segnato'}
+    if(came(t)){const o=orari(data.presenze[t]);q.disabled=true;q.innerHTML=o?`<span>✓ Oggi registrata<small>${cap(o)}</small></span>`:'✓ Oggi segnato'}
     else if(lt){q.disabled=true;q.textContent=lt.tipo==='ferie'?'Oggi sei in ferie':'Oggi sei in malattia'}
+    else if(soloLettore()){q.disabled=true;q.textContent=isWork(now)&&!festa(t)?(data.config.primaTimb?'Passa la chiavina sul lettore':'Oggi non ancora segnata'):'Oggi non sei attesa'}
     else{q.disabled=false;q.innerHTML=`<span>Sono venuta oggi<small>${cap(GG[qd.getDay()])} ${qd.getDate()} ${cap(MESI[qd.getMonth()])} ${pays(t)?' · '+eur(baseAmt(t)).replace(' ','&nbsp;'):''}</small></span>`}
   }else{
     // family: the two buttons are there only on a working day that is not marked yet
@@ -492,7 +529,7 @@ function render(){
     }else{
       justMarked='';
       const near=iso(new Date(now.getTime()-31*864e5)), lp=periods().filter(p=>p.days[p.days.length-1]>=near||p.tipo==='malattia'&&!p.cert);
-      $('list').innerHTML=`<button class="leibtn" id="riepBtn">Vedi riepilogo</button>`+(lp.length?`<h2 class="lhead">Ferie e malattia</h2>${leaveCards(lp)}`:'');
+      $('list').innerHTML=`<button class="leibtn" id="riepBtn">Vedi riepilogo</button>`+ferieCard()+(lp.length?`<h2 class="lhead">Ferie e malattia</h2>${leaveCards(lp)}`:'');
       $('riepBtn').onclick=openRiep;
     }
   }else if(filter==='paid'){
@@ -516,6 +553,8 @@ function render(){
         const extra=[orari(p),p?.nota?esc(p.nota):'',by,c&&data.conti[k]?.importo!=null?eur(data.conti[k].importo):''].filter(Boolean);
         const vDis=fut||pd, ab=absent(k), lv=leave(k);
         if(lv?.tipo==='malattia')extra.push(certText(lv.cert));
+        if(lv?.da==='auto')extra.push('automatica');
+        if(festa(k)&&!c)extra.push('festivo');
         const payEl=c&&pays(k)?`<span class="pill paid ro${pd?' on':''}">${pd?'✓ Pagato':'Da pagare'}</span>`:`<span class="pill paid ro" style="visibility:hidden${ab||monthly()?';display:none':''}">–</span>`;
         return `<div class="row${fut?' future':''}" data-k="${k}">
           <button class="day" data-a="edit"><b>${cap(GG[d.getDay()])} ${d.getDate()}</b>${extra.length?`<i>${extra.join(' · ')}</i>`:''}</button>
@@ -544,6 +583,7 @@ function render(){
   }
   const nc=loaded?noCert():[];
   if(nc.length)ban=`<div class="ready"><p><b>Manca il numero del certificato</b> per la malattia ${span(nc[0].days)}.</p><button data-lv="${esc(nc[0].id)}">Aggiungi</button></div>`+ban;
+  if(M&&loaded&&filter!=='due')ban+=ferieCard();
   if(M&&loaded&&!data.config.aiutante)ban='<div class="ready"><p><b>Persona da impostare.</b> Scrivi nome, giorni e paga prima di iniziare.</p><button id="goSet">Imposta</button></div>';
   if(filter==='paid')ban='';
   $('ready').innerHTML=ban;
@@ -584,6 +624,7 @@ function toggle(k,what){
       :change(set,`Assenza ${k}`,`Segnato ${lab}: non venuta`,()=>change(del,`Tolta assenza ${k}`));
   }
   if(what==='v'){
+    if(!manager()&&soloLettore())return Promise.resolve(false);
     const prev=data.presenze[k];
     if(prev){
       if(paid(k))return Promise.resolve(false);
@@ -655,7 +696,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
 function openEdit(k){
   const p=data.presenze[k], d=parse(k), M=manager();
   open(`<h2>${cap(GG[d.getDay()])} ${d.getDate()} ${MESI[d.getMonth()]} ${d.getFullYear()}</h2>
-    ${p?'':`<p class="hint">${leave(k)?`Segnata in ${leave(k).tipo}.`:absent(k)?'Segnata come non venuta.':'Questo giorno non è segnato.'} Per scrivere una nota, segnalo prima come “venuta”.</p>${M?`<div class="acts"><button class="sec" id="eCame">È venuta</button><button class="sec" id="eAbs">${absent(k)?'Togli l’assenza':'Non è venuta'}</button></div>${monthly()?`<div class="acts">${leave(k)?`<button class="sec" data-lv="${esc(leave(k).id)}">Modifica ${leave(k).tipo}</button>`:'<button class="sec" id="eFer">Ferie</button><button class="sec" id="eMal">Malattia</button>'}</div>`:''}`:''}`}
+    ${p?'':`<p class="hint">${leave(k)?`Segnata in ${leave(k).tipo}.`:absent(k)?'Segnata come non venuta.':'Questo giorno non è segnato.'} Per scrivere una nota, segnalo prima come “venuta”.</p>${M?`<div class="acts"><button class="sec" id="eCame">È venuta</button><button class="sec" id="eAbs">${absent(k)?'Togli l’assenza':'Non è venuta'}</button></div>${monthly()?`<div class="acts">${leave(k)?`<button class="sec" data-lv="${esc(leave(k).id)}">Modifica ${leave(k).tipo}</button>`:(extraDays().includes(d.getDay())?'':'<button class="sec" id="eFer">Ferie</button>')+'<button class="sec" id="eMal">Malattia</button>'}</div>`:''}`:''}`}
     ${p?`<label for="eNota">Nota</label><textarea id="eNota" placeholder="Es. solo la mattina"></textarea>`:''}
     ${p&&M&&(orari(p)||data.config.timbrature)?`<div class="two"><div><label for="eIn">Entrata</label><input id="eIn" type="time"></div><div><label for="eOut">Uscita</label><input id="eOut" type="time"></div></div>`:''}
     ${p&&!M&&orari(p)?`<p class="hint">${cap(orari(p))}</p>`:''}
@@ -663,7 +704,7 @@ function openEdit(k){
     ${p&&!M&&pays(k)?`<p class="hint">Importo: ${eur(amount(k))}${paid(k)?' · pagato':''}</p>`:''}
     ${p&&M&&!paid(k)?'<div class="acts"><button class="sec" id="eNot">Non è venuta</button></div>':''}
     <div class="acts"><button class="sec" id="eCancel">Chiudi</button>${p?'<button class="pri" id="eSave">Salva</button>':''}</div>`);
-  if($('eFer')){$('eFer').onclick=()=>openLeave('ferie',{day:k});$('eMal').onclick=()=>openLeave('malattia',{day:k})}
+  if($('eFer'))$('eFer').onclick=()=>openLeave('ferie',{day:k});if($('eMal')){$('eMal').onclick=()=>openLeave('malattia',{day:k})}
   $('eCancel').onclick=close;if($('eCame'))$('eCame').onclick=()=>{close();toggle(k,'v')};
   if($('eNot'))$('eNot').onclick=()=>{close();const op=p,oc=data.conti[k],lab=`${d.getDate()} ${MESI[d.getMonth()]}`;
     change(x=>{if(x.conti[k]?.pagato)return false;delete x.presenze[k];delete x.conti[k];x.config.assenze={...(x.config.assenze||{}),[k]:stamp()}},`Assenza ${k}`,`Segnato ${lab}: non venuta`,
@@ -873,8 +914,12 @@ $('openSet').onclick=()=>{
     <div id="sMeseBox"><label for="sMens">Stipendio mensile (€)</label><input id="sMens" type="number" inputmode="decimal" min="0" step="0.5"></div>
     <label>Giorni in cui viene</label>${wk('g',baseDays())}
     <div id="sExtraBox"><label>Giorni pagati a parte</label>${wk('x',Array.isArray(c.extra)?c.extra:[])}<p class="hint">Solo questi vanno chiusi e firmati a fine mese. Lasciali vuoti se lo stipendio comprende tutto.</p></div>
+    <div id="sFerBox" class="two"><div><label for="sFer">Ferie all’anno</label><input id="sFer" type="number" inputmode="decimal" min="0" step="0.5" value="${c.ferie?.giorni??30}"></div>
+      <div><label for="sAva">Avanzate dal ${(c.ferie?.anno||today().getFullYear())-1}</label><input id="sAva" type="number" inputmode="decimal" step="0.5" value="${c.ferie?.avanzo||0}"></div></div>
     <div id="sRateBox"><label for="sRate" id="sRateL">Compenso per ogni giorno (€)</label><input id="sRate" type="number" inputmode="decimal" min="0" step="0.5" value="${currentRate()}">
     <p class="hint">Se lo cambi vale da oggi in poi; i giorni passati tengono il compenso di allora.</p></div>
+    <label style="display:flex;align-items:center;gap:10px"><input type="checkbox" id="sLet" style="width:22px;height:22px;accent-color:var(--or);flex:none" ${c.lettore?'checked':''}>Presenze solo con il lettore</label>
+    <p class="hint" style="margin-top:0">Lei non può più segnarsi dall’app. Si attiva da solo alla prima chiavina passata.</p>
     <label for="sAiu">Nome di chi viene ad aiutare</label><input id="sAiu" autocomplete="off">
     <label for="sIni">Ha iniziato il</label><input id="sIni" type="date">
     <p class="hint">I giorni prima di questa data non compaiono nell’elenco.</p>
@@ -912,7 +957,7 @@ $('openSet').onclick=()=>{
   $('sAiu').value=c.aiutante;$('sPag').value=c.pagatore;$('sAss').value=c.assistita;$('sTel').value=c.telefono||'';$('sIni').value=c.inizio||'';
   $('sPaga').value=monthly()?'mese':'giorno';$('sMens').value=c.mensile||'';
   const payUi=()=>{const m=$('sPaga').value==='mese', x=panel.querySelectorAll('[data-x]:checked').length;
-    $('sMeseBox').style.display=$('sExtraBox').style.display=m?'':'none';$('sRateBox').style.display=m&&!x?'none':'';
+    $('sMeseBox').style.display=$('sExtraBox').style.display=$('sFerBox').style.display=m?'':'none';$('sRateBox').style.display=m&&!x?'none':'';
     $('sRateL').textContent=m?'Compenso per ogni giorno pagato a parte (€)':'Compenso per ogni giorno (€)'};
   payUi();$('sPaga').onchange=payUi;panel.querySelectorAll('[data-x]').forEach(i=>i.onchange=payUi);
   $('sKeyBox').style.display=several?'':'none';$('sLinkBox').style.display=herKey?'':'none';
@@ -968,7 +1013,7 @@ $('openSet').onclick=()=>{
     const num=i=>parseFloat(String($(i).value).replace(',','.')), paga=$('sPaga').value, picked=a=>[...panel.querySelectorAll(`[data-${a}]:checked`)].map(i=>+i.dataset[a]);
     const extra=paga==='mese'?picked('x'):[], giorni=picked('g').filter(d=>!extra.includes(d));
     let v=num('sRate');if(!isFinite(v)||v<0){if(paga==='mese'&&!extra.length)v=currentRate();else return}
-    const n={aiutante:$('sAiu').value.trim(),pagatore:$('sPag').value.trim(),assistita:$('sAss').value.trim(),telefono:$('sTel').value.trim(),inizio:$('sIni').value||'',paga,giorni,extra,mensile:paga==='mese'?(num('sMens')||0):(data.config.mensile||0)};close();
+    const n={aiutante:$('sAiu').value.trim(),pagatore:$('sPag').value.trim(),assistita:$('sAss').value.trim(),telefono:$('sTel').value.trim(),inizio:$('sIni').value||'',ferie:paga==='mese'?{anno:data.config.ferie?.anno||today().getFullYear(),giorni:isFinite(num('sFer'))?num('sFer'):30,avanzo:num('sAva')||0}:data.config.ferie,lettore:$('sLet').checked?(data.config.lettore||iso(today())):data.config.lettore===undefined?undefined:'',paga,giorni,extra,mensile:paga==='mese'?(num('sMens')||0):(data.config.mensile||0)};close();
     change(x=>{const t=iso(today());if(!data.config.aiutante&&!Object.keys(x.presenze).length)x.config.rates=[{dal:'2000-01-01',importo:v}];
       else if(v!==rateAt(t)){x.config.rates=rates().filter(r=>r.dal<t).concat([{dal:t,importo:v}])}Object.assign(x.config,n)},'Impostazioni','Impostazioni salvate');
   };
@@ -1057,12 +1102,21 @@ function showSetup(){
    config.timbrature[day] = version already taken in, so a day the family removes does not come back */
 const HM=v=>/^([01]\d|2[0-3]):[0-5]\d$/.test(v||'')?v:'';
 const orari=p=>[HM(p?.in)&&`entrata ${p.in.replace(/^0/,'')}`,HM(p?.out)&&`uscita ${p.out.replace(/^0/,'')}`].filter(Boolean).join(' · ');
+// with a monthly salary, a working day without a swipe becomes holiday; the days paid apart become "did not come".
+// Only days the reader vouches for: if it was off or has not sent yet, the day stays open and the family is asked
+const mancate=(x,t)=>!monthly()||!x.config.primaTimb?[]:(x.config.coperti||[]).filter(k=>k>=x.config.primaTimb&&k<t&&k>=(x.config.inizio||'')&&isWork(parse(k))&&!festa(k)
+  &&!x.presenze[k]&&!(x.config.assenze||{})[k]&&!(x.config.timbrature||{})[k]&&!(x.config.chiusi||{})[k.slice(0,7)]);
 async function pullBadge(){
   const repo=conn.repo, t=iso(today()), d=today();d.setDate(d.getDate()-60);
   const from=[iso(d),data.config.inizio||'','2027-01-01'].sort().pop(), news=[];
   const get=async path=>{const r=await fetch(api(path)+'?t='+Date.now(),{headers:H(),cache:'no-store'});return r.ok?r.json():null};
+  const root=await get('timbrature');if(!Array.isArray(root))return;
+  // lettore.json: the full days on which the reader was on and everything it read has been sent
+  let cov=null;const lf=root.find(f=>f.name==='lettore.json');
+  if(lf&&lf.sha!==data.config.copertiSha){const j=await get('timbrature/lettore.json');
+    try{cov={sha:j.sha,g:JSON.parse(b64d(j.content)).giorni.filter(k=>/^\d{4}-\d\d-\d\d$/.test(k))}}catch(e){}}
   for(const y of new Set([from.slice(0,4),t.slice(0,4)])){
-    if(y>t.slice(0,4))continue;
+    if(!root.some(f=>f.name===y))continue;
     const l=await get('timbrature/'+y);if(!Array.isArray(l))continue;
     for(const f of l){const k=f.name.slice(0,10);
       if(!/^\d{4}-\d\d-\d\d\.json$/.test(f.name)||k<from||k>t||closed(k.slice(0,7))||(data.config.timbrature||{})[k]===f.sha)continue;
@@ -1071,17 +1125,21 @@ async function pullBadge(){
       if(HM(o.in))news.push({k,sha:j.sha,in:HM(o.in),out:HM(o.out)});
     }
   }
-  if(!news.length||repo!==conn.repo||busy)return;
+  if(!(news.length||cov||mancate(data,t).length)||repo!==conn.repo||busy)return;
   busy++;
   try{await commit(x=>{
     const seen={...(x.config.timbrature||{})};
     news.forEach(n=>{const p=x.presenze[n.k];
       if((x.config.chiusi||{})[n.k.slice(0,7)])return;
       if(p){if(!p.mano){p.in=n.in;p.out=n.out}}
-      else if(!seen[n.k]){x.presenze[n.k]={data:n.k,nota:'',da:'badge',at:stamp(),in:n.in,out:n.out};dropAbs(x,n.k)}
+      else if(!seen[n.k]||seen[n.k]==='-'){x.presenze[n.k]={data:n.k,nota:'',da:'badge',at:stamp(),in:n.in,out:n.out};dropAbs(x,n.k)}
       seen[n.k]=n.sha});
     for(const k in seen)if(k<from)delete seen[k];
     x.config.timbrature=seen;
+    if(news.length){const k=news.map(n=>n.k).sort()[0];x.config.primaTimb??=k;if(x.config.lettore===undefined)x.config.lettore=k}
+    if(cov){x.config.copertiSha=cov.sha;x.config.coperti=[...new Set([...(x.config.coperti||[]),...cov.g])].filter(k=>k>=from).sort()}
+    mancate(x,t).forEach(k=>{seen[k]='-';   // once only: what the family changes afterwards stays
+      x.config.assenze={...(x.config.assenze||{}),[k]:extraDays().includes(parse(k).getDay())?stamp():{tipo:'ferie',id:'auto-'+k,da:'auto',at:stamp()}}});
   },'Timbrature')}finally{busy--}
 }
 async function refresh(){
